@@ -6,6 +6,7 @@ prod = [
     "pydantic-settings",
     "sqlalchemy[asyncio]>=2,<3",
     "asyncpg",
+    "alembic",
 ]
 
 dev = [
