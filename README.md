@@ -43,10 +43,21 @@ cp .env.example .env
 | `POSTGRES_DB` | `negotiation_rooms` | Имя базы данных |
 | `POSTGRES_USER` | `negotiation_rooms` | Пользователь PostgreSQL |
 | `POSTGRES_PASSWORD` | Пустое значение | Пароль PostgreSQL, задайте в `.env` |
+| `JWT_SECRET_KEY` | Пустое значение | Секретный ключ подписи JWT, задайте в `.env` |
+| `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Срок жизни токена в минутах |
 
 Файл `.env` не коммитится. Переменные окружения имеют приоритет над `.env`.
 Без `.env` используются значения по умолчанию. При изменении настроек
 перезапустите приложение. В production оставляйте `DEBUG=false`.
+
+Для подписи JWT сгенерируйте случайный секретный ключ:
+
+```bash
+python -c 'import secrets; print(secrets.token_urlsafe(48))'
+```
+
+Запишите полученное значение в `JWT_SECRET_KEY` в локальном файле `.env`.
+Для выдачи токена требуется ключ длиной не менее 32 байт.
 
 При `DEBUG=true` запрос `GET /api/v1/health` выводит в лог приложения
 сообщение `Health check requested` уровня DEBUG. При `DEBUG=false` этого

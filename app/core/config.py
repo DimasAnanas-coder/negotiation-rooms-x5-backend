@@ -1,4 +1,4 @@
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     postgres_db: str = "negotiation_rooms"
     postgres_user: str = "negotiation_rooms"
     postgres_password: SecretStr = SecretStr("")
+
+    jwt_secret_key: SecretStr = SecretStr("")
+    jwt_access_token_expire_minutes: int = Field(default=30, gt=0)
 
 
 settings = Settings()

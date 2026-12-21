@@ -8,6 +8,7 @@ prod = [
     "asyncpg",
     "alembic",
     "pwdlib[argon2]",
+    "pyjwt",
 ]
 
 dev = [
