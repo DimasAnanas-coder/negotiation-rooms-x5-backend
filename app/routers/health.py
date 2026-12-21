@@ -3,6 +3,8 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from app.core.logger import logger
+
 
 class HealthResponse(BaseModel):
     status: Literal["ok"]
@@ -18,4 +20,5 @@ router = APIRouter(tags=["system"])
     summary="Проверка живости сервиса",
 )
 async def health_check() -> HealthResponse:
+    logger.debug("Health check requested")
     return HealthResponse(status="ok")

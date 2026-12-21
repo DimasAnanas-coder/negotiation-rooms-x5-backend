@@ -25,6 +25,38 @@ python -m pip install --upgrade pip
 deactivate
 ```
 
+## Конфигурация
+
+Из корня проекта создайте локальный файл настроек:
+
+```bash
+cp .env.example .env
+```
+
+| Переменная | По умолчанию | Назначение |
+| --- | --- | --- |
+| `APP_NAME` | `Meeting Room Booking API` | Название приложения в OpenAPI |
+| `APP_VERSION` | `1.0.0` | Версия приложения в OpenAPI |
+| `DEBUG` | `false` | Отладочный режим FastAPI и уровень логирования приложения |
+
+Файл `.env` не коммитится. Переменные окружения имеют приоритет над `.env`.
+Без `.env` используются значения по умолчанию. При изменении настроек
+перезапустите приложение. В production оставляйте `DEBUG=false`.
+
+При `DEBUG=true` запрос `GET /api/v1/health` выводит в лог приложения
+сообщение `Health check requested` уровня DEBUG. При `DEBUG=false` этого
+сообщения нет. Стандартные access-логи Uvicorn продолжают выводиться в обоих
+режимах. HTTP-ответ healthcheck не меняется.
+Логирование настраивается централизованно в `app/core/logger.py`.
+В модулях используйте `from app.core.logger import logger` и вызовы
+`logger.debug(...)`, `logger.info(...)` и других уровней без проверки `DEBUG`.
+
+Для разового запуска в debug-режиме можно переопределить настройку:
+
+```bash
+DEBUG=true python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
 ## Development
 
 Установите зависимости разработки, включая production-зависимости:
@@ -107,4 +139,12 @@ python -m pytest tests/acceptance --collect-only -q
 
 ```bash
 python -m pytest tests/acceptance/test_contract.py::test_health_is_public -v
+```
+
+## Модульные тесты
+
+Установите dev-зависимости и выполните (серверы запускать не нужно):
+
+```bash
+python -m pytest tests/unit -v
 ```
