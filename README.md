@@ -38,6 +38,11 @@ cp .env.example .env
 | `APP_NAME` | `Meeting Room Booking API` | Название приложения в OpenAPI |
 | `APP_VERSION` | `1.0.0` | Версия приложения в OpenAPI |
 | `DEBUG` | `false` | Отладочный режим FastAPI и уровень логирования приложения |
+| `POSTGRES_HOST` | `127.0.0.1` | Адрес PostgreSQL |
+| `POSTGRES_PORT` | `5432` | Порт PostgreSQL |
+| `POSTGRES_DB` | `negotiation_rooms` | Имя базы данных |
+| `POSTGRES_USER` | `negotiation_rooms` | Пользователь PostgreSQL |
+| `POSTGRES_PASSWORD` | Пустое значение | Пароль PostgreSQL, задайте в `.env` |
 
 Файл `.env` не коммитится. Переменные окружения имеют приоритет над `.env`.
 Без `.env` используются значения по умолчанию. При изменении настроек
@@ -56,6 +61,44 @@ cp .env.example .env
 ```bash
 DEBUG=true python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+## PostgreSQL
+
+Перед запуском установите собственный пароль `POSTGRES_PASSWORD` в локальном
+файле `.env`. Запустите PostgreSQL через Docker Compose:
+
+```bash
+docker compose up -d --wait postgres
+```
+
+Для проверки подключения выполните из корня проекта в активированном
+виртуальном окружении с установленными зависимостями:
+
+```bash
+python - <<'PY'
+import asyncio
+
+from sqlalchemy import text
+
+from app.core.database import engine, session_factory
+
+async def main():
+    try:
+        async with session_factory() as session:
+            print(await session.scalar(text("SELECT 1")))
+    finally:
+        await engine.dispose()
+
+asyncio.run(main())
+PY
+```
+
+Ожидаемый результат — `1`. Данные PostgreSQL сохраняются в Docker-томе.
+Чтобы остановить базу, выполните `docker compose stop postgres`.
+
+SQLAlchemy настраивается в `app/core/database.py`. Фабрика сессий создаёт
+отдельную асинхронную сессию для каждого сценария работы с базой.
+Пул соединений закрывается при остановке приложения.
 
 ## Development
 

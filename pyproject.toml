@@ -4,6 +4,8 @@ prod = [
     "uvicorn",
     "pydantic",
     "pydantic-settings",
+    "sqlalchemy[asyncio]>=2,<3",
+    "asyncpg",
 ]
 
 dev = [
