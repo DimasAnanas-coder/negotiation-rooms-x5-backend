@@ -1,8 +1,15 @@
 import asyncio
 
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.exceptions import InvalidAccessTokenError
+from app.core.security import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    verify_password,
+)
+from app.models import User
 from app.ports import UserRepositoryPort
-from app.services.exceptions import InvalidCredentialsError
+from app.services.exceptions import AuthenticationRequiredError, InvalidCredentialsError
 
 
 # Verify an Argon2 hash even when the login is unknown.
@@ -22,3 +29,15 @@ class AuthService:
             raise InvalidCredentialsError()
 
         return create_access_token(user.id)
+
+    async def get_current_user(self, token: str) -> User:
+        try:
+            user_id = decode_access_token(token)
+        except InvalidAccessTokenError as error:
+            raise AuthenticationRequiredError() from error
+
+        user = await self.user_repository.get_by_id(user_id)
+        if user is None:
+            raise AuthenticationRequiredError()
+
+        return user

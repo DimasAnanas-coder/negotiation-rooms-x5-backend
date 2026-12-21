@@ -1,14 +1,19 @@
+from datetime import datetime, timedelta, timezone
+from typing import Annotated
+
 import jwt
 import pytest
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from app.core.config import settings
-from app.core.security import hash_password
-from app.dependencies.auth import get_user_repository
+from app.core.security import create_access_token, hash_password
+from app.dependencies.auth import get_current_user, get_user_repository
 from app.main import app
 from app.models import User, UserRole
 from app.ports import UserRepositoryPort
+from app.routers.error_handlers import register_error_handlers
 
 
 class FakeUserRepository(UserRepositoryPort):
@@ -18,9 +23,12 @@ class FakeUserRepository(UserRepositoryPort):
     async def get_by_username(self, username: str) -> User | None:
         return self.user if self.user.username == username else None
 
+    async def get_by_id(self, user_id: int) -> User | None:
+        return self.user if self.user.id == user_id else None
+
 
 @pytest.fixture
-def auth_client(monkeypatch):
+def fake_repository(monkeypatch):
     monkeypatch.setattr(
         settings,
         "jwt_secret_key",
@@ -34,13 +42,36 @@ def auth_client(monkeypatch):
         password_hash=hash_password("test-password"),
         role=UserRole.EMPLOYEE,
     )
-    app.dependency_overrides[get_user_repository] = lambda: FakeUserRepository(user)
+    return FakeUserRepository(user)
+
+
+@pytest.fixture
+def auth_client(fake_repository):
+    app.dependency_overrides[get_user_repository] = lambda: fake_repository
 
     try:
         with TestClient(app) as client:
             yield client
     finally:
         app.dependency_overrides.pop(get_user_repository, None)
+
+
+@pytest.fixture
+def protected_client(fake_repository):
+    test_app = FastAPI()
+    register_error_handlers(test_app)
+    test_app.dependency_overrides[get_user_repository] = lambda: fake_repository
+
+    @test_app.get("/protected")
+    async def protected(current_user: Annotated[User, Depends(get_current_user)]):
+        return {
+            "id": current_user.id,
+            "username": current_user.username,
+            "role": current_user.role.value,
+        }
+
+    with TestClient(test_app) as client:
+        yield client
 
 
 def test_valid_credentials_return_signed_token(auth_client):
@@ -116,3 +147,65 @@ def test_missing_signing_key_prevents_token_issuance(auth_client, monkeypatch):
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL_ERROR"
     assert "JWT_SECRET_KEY" not in response.text
+
+
+def test_current_user_with_valid_bearer_token(protected_client):
+    token = create_access_token(42)
+    response = protected_client.get(
+        "/protected", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"id": 42, "username": "alice", "role": "employee"}
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Authorization": "Basic credentials"},
+        {"Authorization": "Bearer"},
+        {"Authorization": "Bearer invalid-token"},
+    ],
+)
+def test_current_user_requires_valid_bearer_token(protected_client, headers):
+    response = protected_client.get("/protected", headers=headers)
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "UNAUTHORIZED"
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_token_for_unknown_user_is_rejected(protected_client):
+    token = create_access_token(99)
+    response = protected_client.get(
+        "/protected", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "UNAUTHORIZED"
+
+
+def test_expired_token_is_rejected_by_dependency(protected_client):
+    now = datetime.now(timezone.utc)
+    token = jwt.encode(
+        {"sub": "42", "iat": now - timedelta(minutes=2), "exp": now - timedelta(minutes=1)},
+        settings.jwt_secret_key.get_secret_value(),
+        algorithm="HS256",
+    )
+    response = protected_client.get(
+        "/protected", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "UNAUTHORIZED"
+
+
+def test_protected_route_uses_bearer_scheme(protected_client):
+    schema = protected_client.get("/openapi.json").json()
+
+    assert schema["components"]["securitySchemes"]["bearerAuth"] == {
+        "type": "http",
+        "scheme": "bearer",
+    }
+    assert schema["paths"]["/protected"]["get"]["security"] == [{"bearerAuth": []}]

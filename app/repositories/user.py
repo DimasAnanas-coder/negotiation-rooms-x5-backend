@@ -12,3 +12,6 @@ class UserRepository(UserRepositoryPort):
     async def get_by_username(self, username: str) -> User | None:
         statement = select(User).where(User.username == username)
         return await self.session.scalar(statement)
+
+    async def get_by_id(self, user_id: int) -> User | None:
+        return await self.session.get(User, user_id)

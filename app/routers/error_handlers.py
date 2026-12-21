@@ -7,13 +7,18 @@ from fastapi.responses import JSONResponse
 from app.core.exceptions import ApplicationError
 from app.core.logger import logger
 from app.schemas.errors import Error, ErrorDetail, ErrorResponse
-from app.services.exceptions import InvalidCredentialsError
+from app.services.exceptions import AuthenticationRequiredError, InvalidCredentialsError
 
 APPLICATION_ERROR_MAP = {
     InvalidCredentialsError: (
         status.HTTP_401_UNAUTHORIZED,
         "UNAUTHORIZED",
         "Неверный логин или пароль",
+    ),
+    AuthenticationRequiredError: (
+        status.HTTP_401_UNAUTHORIZED,
+        "UNAUTHORIZED",
+        "Требуется действительный токен доступа",
     ),
 }
 

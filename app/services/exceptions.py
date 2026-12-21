@@ -7,3 +7,7 @@ class ServiceError(ApplicationError):
 
 class InvalidCredentialsError(ServiceError):
     pass
+
+
+class AuthenticationRequiredError(ServiceError):
+    pass
