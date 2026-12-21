@@ -7,6 +7,7 @@ prod = [
     "sqlalchemy[asyncio]>=2,<3",
     "asyncpg",
     "alembic",
+    "pwdlib[argon2]",
 ]
 
 dev = [
