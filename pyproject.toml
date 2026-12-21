@@ -1,0 +1,13 @@
+[dependency-groups]
+prod = [
+    "fastapi",
+    "uvicorn",
+    "pydantic",
+]
+
+dev = [
+    { include-group = "prod" },
+    "httpx",
+    "pytest",
+    "pytest-asyncio",
+]
