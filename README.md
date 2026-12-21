@@ -96,3 +96,15 @@ python -m pytest tests/acceptance -v
 ```
 
 До реализации остальных операций API полный набор приёмочных тестов не может успешно завершиться.
+
+Проверка сбора всех тестов без запуска серверов:
+
+```bash
+python -m pytest tests/acceptance --collect-only -q
+```
+
+На текущем этапе можно запустить только реализованный healthcheck (основной API должен быть запущен на порту 8000):
+
+```bash
+python -m pytest tests/acceptance/test_contract.py::test_health_is_public -v
+```
