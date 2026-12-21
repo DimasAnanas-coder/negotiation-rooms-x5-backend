@@ -4,3 +4,7 @@ class ApplicationError(Exception):
 
 class TokenConfigurationError(ApplicationError):
     pass
+
+
+class InvalidAccessTokenError(ApplicationError):
+    pass
