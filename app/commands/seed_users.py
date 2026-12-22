@@ -5,7 +5,8 @@ from sqlalchemy.dialects.postgresql import insert
 from app.core.logger import configure_logging, logger
 from app.core.security import hash_password
 from app.infrastructure.database import engine, session_factory
-from app.infrastructure.models import User, UserRole
+from app.infrastructure.models import User
+from app.services.models import UserRole
 
 INITIAL_USERS = (
     ("alice", "alice-secret", UserRole.EMPLOYEE),

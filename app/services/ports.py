@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
-from app.infrastructure.models import Resource, User
+from app.services.models import Resource, User
 
 
 class UserRepositoryPort(Protocol):

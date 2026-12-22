@@ -1,14 +1,8 @@
-from enum import StrEnum
-
 from sqlalchemy import CheckConstraint, Enum, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.models.base import Base
-
-
-class UserRole(StrEnum):
-    EMPLOYEE = "employee"
-    ADMIN = "admin"
+from app.services.models.user import UserRole
 
 
 class User(Base):

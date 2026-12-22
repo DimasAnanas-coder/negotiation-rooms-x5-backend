@@ -5,10 +5,10 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.infrastructure.database import session_factory
-from app.infrastructure.models import User
 from app.infrastructure.repositories.user import UserRepository
 from app.services.auth import AuthService
 from app.services.exceptions import AuthenticationRequiredError
+from app.services.models import User
 from app.services.ports import UserRepositoryPort
 
 bearer_scheme = HTTPBearer(scheme_name="bearerAuth", auto_error=False)

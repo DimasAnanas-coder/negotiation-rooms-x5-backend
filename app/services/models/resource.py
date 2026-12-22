@@ -1,7 +1,15 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
-from app.infrastructure.models import Resource
+
+@dataclass(frozen=True)
+class Resource:
+    id: int
+    name: str
+    capacity: int
+    is_active: bool
+    created_at: datetime
 
 
 @dataclass(frozen=True)

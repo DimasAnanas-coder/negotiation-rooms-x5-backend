@@ -1,5 +1,5 @@
-from app.infrastructure.models.base import Base
-from app.infrastructure.models.resource import Resource
-from app.infrastructure.models.user import User, UserRole
+from .base import Base
+from .resource import Resource
+from .user import User
 
-__all__ = ["Base", "Resource", "User", "UserRole"]
+__all__ = ["Base", "Resource", "User"]

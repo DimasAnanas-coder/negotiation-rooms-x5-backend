@@ -1,3 +1,4 @@
-from app.services.models.resource import ResourcePage
+from .resource import Resource, ResourcePage
+from .user import User, UserRole
 
-__all__ = ["ResourcePage"]
+__all__ = ["Resource", "ResourcePage", "User", "UserRole"]

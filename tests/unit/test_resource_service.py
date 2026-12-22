@@ -1,11 +1,13 @@
 from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock
 
 import pytest
 
 from app.core.exceptions import DataValidationError, ErrorType
-from app.infrastructure.models import Resource, User, UserRole
 from app.services.exceptions import ForbiddenError, ResourceNotFoundError
+from app.services.models import Resource, User, UserRole
 from app.services.ports import ResourceRepositoryPort
 from app.services.resource import ResourceService
 
@@ -45,13 +47,30 @@ def service(unit_of_work):
 
 @pytest.fixture
 def resource():
-    return Resource(id=42, name="Room", capacity=10, is_active=True)
+    return Resource(
+        id=42,
+        name="Room",
+        capacity=10,
+        is_active=True,
+        created_at=datetime(2026, 12, 21, tzinfo=timezone.utc),
+    )
+
+
+@pytest.fixture
+def admin():
+    return User(id=1, username="admin", password_hash="unused", role=UserRole.ADMIN)
+
+
+@pytest.fixture
+def employee():
+    return User(id=2, username="alice", password_hash="unused", role=UserRole.EMPLOYEE)
 
 
 @pytest.mark.parametrize("is_active", [True, False])
-async def test_admin_can_create_resource(service, unit_of_work, resource, is_active):
-    admin = User(role=UserRole.ADMIN)
-    resource.is_active = is_active
+async def test_admin_can_create_resource(
+    service, unit_of_work, resource, is_active, admin
+):
+    resource = replace(resource, is_active=is_active)
     unit_of_work.resources.create.return_value = resource
 
     result = await service.create(admin, "Room", 10, is_active)
@@ -62,9 +81,7 @@ async def test_admin_can_create_resource(service, unit_of_work, resource, is_act
     assert unit_of_work.rollbacks == 0
 
 
-async def test_employee_cannot_create_resource(service, unit_of_work):
-    employee = User(role=UserRole.EMPLOYEE)
-
+async def test_employee_cannot_create_resource(service, unit_of_work, employee):
     with pytest.raises(ForbiddenError) as error:
         await service.create(employee, "Room", 10)
 
@@ -75,11 +92,11 @@ async def test_employee_cannot_create_resource(service, unit_of_work):
     assert unit_of_work.rollbacks == 0
 
 
-async def test_create_rolls_back_if_repository_fails(service, unit_of_work):
+async def test_create_rolls_back_if_repository_fails(service, unit_of_work, admin):
     unit_of_work.resources.create.side_effect = RuntimeError("write failed")
 
     with pytest.raises(RuntimeError, match="write failed"):
-        await service.create(User(role=UserRole.ADMIN), "Room", 10)
+        await service.create(admin, "Room", 10)
 
     assert unit_of_work.commits == 0
     assert unit_of_work.rollbacks == 1
