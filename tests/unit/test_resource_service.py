@@ -5,14 +5,14 @@ import pytest
 
 from app.core.exceptions import DataValidationError, ErrorType
 from app.models import Resource, User, UserRole
-from app.ports import ResourceRepositoryPort, UnitOfWorkPort
 from app.services.exceptions import ForbiddenError, ResourceNotFoundError
+from app.services.ports import ResourceRepositoryPort
 from app.services.resource import ResourceService
 
 pytestmark = pytest.mark.asyncio
 
 
-class FakeUnitOfWork(UnitOfWorkPort):
+class FakeUnitOfWork:
     def __init__(self):
         self._resources = AsyncMock(spec=ResourceRepositoryPort)
         self.commits = 0

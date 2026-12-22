@@ -4,10 +4,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Resource
-from app.ports import ResourceRepositoryPort
 
 
-class ResourceRepository(ResourceRepositoryPort):
+class ResourceRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 

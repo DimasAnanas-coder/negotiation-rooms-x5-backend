@@ -8,8 +8,8 @@ from app.core.security import (
     verify_password,
 )
 from app.models import User
-from app.ports import UserRepositoryPort
 from app.services.exceptions import AuthenticationRequiredError, InvalidCredentialsError
+from app.services.ports import UserRepositoryPort
 
 
 # Verify an Argon2 hash even when the login is unknown.

@@ -2,10 +2,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User
-from app.ports import UserRepositoryPort
 
 
-class UserRepository(UserRepositoryPort):
+class UserRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 

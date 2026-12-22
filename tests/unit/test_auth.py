@@ -12,11 +12,10 @@ from app.core.security import create_access_token, hash_password
 from app.dependencies.auth import get_current_user, get_user_repository
 from app.main import app
 from app.models import User, UserRole
-from app.ports import UserRepositoryPort
 from app.routers.error_handlers import register_error_handlers
 
 
-class FakeUserRepository(UserRepositoryPort):
+class FakeUserRepository:
     def __init__(self, user: User):
         self.user = user
 
