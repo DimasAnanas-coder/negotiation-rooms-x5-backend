@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
 from app.models import Resource, User
@@ -27,4 +28,13 @@ class ResourceRepositoryPort(Protocol):
         ...
 
     async def count(self, is_active: bool | None = None) -> int:
+        ...
+
+
+class UnitOfWorkPort(Protocol):
+    @property
+    def resources(self) -> ResourceRepositoryPort:
+        ...
+
+    def begin(self) -> AbstractAsyncContextManager[object]:
         ...

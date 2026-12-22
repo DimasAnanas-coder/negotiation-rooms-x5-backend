@@ -1,0 +1,38 @@
+from app.core.exceptions import DataValidationError
+from app.models import Resource, User, UserRole
+from app.ports import UnitOfWorkPort
+from app.services.exceptions import ForbiddenError, ResourceNotFoundError
+from app.services.models import ResourcePage
+
+
+class ResourceService:
+    def __init__(self, unit_of_work: UnitOfWorkPort):
+        self.unit_of_work = unit_of_work
+
+    async def get_by_id(self, resource_id: int) -> Resource:
+        async with self.unit_of_work.begin():
+            resource = await self.unit_of_work.resources.get_by_id(resource_id)
+            if resource is None:
+                raise ResourceNotFoundError(resource_id)
+            return resource
+
+    async def create(
+        self, current_user: User, name: str, capacity: int, is_active: bool = True
+    ) -> Resource:
+        if current_user.role != UserRole.ADMIN:
+            raise ForbiddenError("Создавать переговорные может только администратор")
+
+        async with self.unit_of_work.begin():
+            return await self.unit_of_work.resources.create(name, capacity, is_active)
+
+    async def list(
+        self, limit: int = 20, offset: int = 0, is_active: bool | None = None
+    ) -> ResourcePage:
+        if limit < 1 or offset < 0:
+            raise DataValidationError()
+        limit = min(limit, 100)
+
+        async with self.unit_of_work.begin():
+            data = await self.unit_of_work.resources.list(limit, offset, is_active)
+            total = await self.unit_of_work.resources.count(is_active)
+            return ResourcePage(data=data, total=total, limit=limit, offset=offset)

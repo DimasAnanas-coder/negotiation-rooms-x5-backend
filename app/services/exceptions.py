@@ -21,3 +21,17 @@ class AuthenticationRequiredError(ServiceError):
             "UNAUTHORIZED",
             "Требуется действительный токен доступа",
         )
+
+
+class ForbiddenError(ServiceError):
+    def __init__(self, message: str):
+        super().__init__(ErrorType.FORBIDDEN, "FORBIDDEN", message)
+
+
+class ResourceNotFoundError(ServiceError):
+    def __init__(self, resource_id: int):
+        super().__init__(
+            ErrorType.NOT_FOUND,
+            "NOT_FOUND",
+            f"Переговорная с ID {resource_id} не найдена",
+        )
