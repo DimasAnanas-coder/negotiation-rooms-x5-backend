@@ -11,8 +11,8 @@ from app.core.config import settings
 from app.core.security import create_access_token, hash_password
 from app.dependencies.auth import get_current_user, get_user_repository
 from app.main import app
-from app.models import User, UserRole
-from app.routers.error_handlers import register_error_handlers
+from app.infrastructure.models import User, UserRole
+from app.presentation.error_handlers import register_error_handlers
 
 
 class FakeUserRepository:

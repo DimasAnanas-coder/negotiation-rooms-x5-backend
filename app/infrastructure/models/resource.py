@@ -3,7 +3,7 @@ from datetime import datetime
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, Integer, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base
+from app.infrastructure.models.base import Base
 
 
 class Resource(Base):

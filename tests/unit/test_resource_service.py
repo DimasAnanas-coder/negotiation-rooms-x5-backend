@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.core.exceptions import DataValidationError, ErrorType
-from app.models import Resource, User, UserRole
+from app.infrastructure.models import Resource, User, UserRole
 from app.services.exceptions import ForbiddenError, ResourceNotFoundError
 from app.services.ports import ResourceRepositoryPort
 from app.services.resource import ResourceService

@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.models import Resource
+from app.infrastructure.models import Resource
 
 
 @dataclass(frozen=True)

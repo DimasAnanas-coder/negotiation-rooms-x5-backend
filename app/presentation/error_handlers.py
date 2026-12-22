@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.exceptions import ApplicationError, DataValidationError, ErrorType
 from app.core.logger import logger
-from app.schemas.errors import Error, ErrorDetail, ErrorResponse
+from app.presentation.schemas.errors import Error, ErrorDetail, ErrorResponse
 
 ERROR_STATUS_MAP = {
     ErrorType.BAD_REQUEST: status.HTTP_400_BAD_REQUEST,

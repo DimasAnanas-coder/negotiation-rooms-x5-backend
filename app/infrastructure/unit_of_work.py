@@ -1,6 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
-from app.repositories.resource import ResourceRepository
+from app.infrastructure.repositories.resource import ResourceRepository
 
 
 class SqlAlchemyUnitOfWork:

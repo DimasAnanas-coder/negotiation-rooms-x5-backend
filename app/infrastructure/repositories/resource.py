@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Resource
+from app.infrastructure.models import Resource
 
 
 class ResourceRepository:

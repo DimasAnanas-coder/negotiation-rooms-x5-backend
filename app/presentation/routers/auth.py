@@ -3,8 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.dependencies.auth import get_auth_service
-from app.schemas.auth import TokenRequest, TokenResponse
-from app.schemas.errors import ErrorResponse
+from app.presentation.schemas.auth import TokenRequest, TokenResponse
+from app.presentation.schemas.errors import ErrorResponse
 from app.services.auth import AuthService
 
 router = APIRouter(prefix="/auth", tags=["auth"])

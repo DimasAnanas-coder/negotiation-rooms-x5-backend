@@ -4,9 +4,9 @@ from typing import Annotated
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.core.database import session_factory
-from app.models import User
-from app.repositories.user import UserRepository
+from app.infrastructure.database import session_factory
+from app.infrastructure.models import User
+from app.infrastructure.repositories.user import UserRepository
 from app.services.auth import AuthService
 from app.services.exceptions import AuthenticationRequiredError
 from app.services.ports import UserRepositoryPort

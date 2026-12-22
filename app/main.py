@@ -3,10 +3,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.core.config import settings
-from app.core.database import engine
 from app.core.logger import configure_logging
-from app.routers import auth, health
-from app.routers.error_handlers import register_error_handlers
+from app.infrastructure.database import engine
+from app.presentation.error_handlers import register_error_handlers
+from app.presentation.routers import auth, health
 
 configure_logging()
 

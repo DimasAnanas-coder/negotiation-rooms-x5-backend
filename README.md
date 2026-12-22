@@ -91,7 +91,7 @@ import asyncio
 
 from sqlalchemy import text
 
-from app.core.database import engine, session_factory
+from app.infrastructure.database import engine, session_factory
 
 async def main():
     try:
@@ -107,7 +107,7 @@ PY
 Ожидаемый результат — `1`. Данные PostgreSQL сохраняются в Docker-томе.
 Чтобы остановить базу, выполните `docker compose stop postgres`.
 
-SQLAlchemy настраивается в `app/core/database.py`. Фабрика сессий создаёт
+SQLAlchemy настраивается в `app/infrastructure/database.py`. Фабрика сессий создаёт
 отдельную асинхронную сессию для каждого сценария работы с базой.
 Пул соединений закрывается при остановке приложения.
 

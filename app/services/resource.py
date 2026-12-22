@@ -1,5 +1,5 @@
 from app.core.exceptions import DataValidationError
-from app.models import Resource, User, UserRole
+from app.infrastructure.models import Resource, User, UserRole
 from app.services.exceptions import ForbiddenError, ResourceNotFoundError
 from app.services.models import ResourcePage
 from app.services.ports import UnitOfWorkPort

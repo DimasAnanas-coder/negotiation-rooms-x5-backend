@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core.exceptions import ErrorType
-from app.routers.error_handlers import register_error_handlers
+from app.presentation.error_handlers import register_error_handlers
 from app.services.exceptions import ServiceError
 
 

@@ -7,7 +7,7 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
-from app.models import User
+from app.infrastructure.models import User
 from app.services.exceptions import AuthenticationRequiredError, InvalidCredentialsError
 from app.services.ports import UserRepositoryPort
 

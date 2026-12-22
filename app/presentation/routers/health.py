@@ -1,13 +1,7 @@
-from typing import Literal
-
 from fastapi import APIRouter
-from pydantic import BaseModel
 
 from app.core.logger import logger
-
-
-class HealthResponse(BaseModel):
-    status: Literal["ok"]
+from app.presentation.schemas.health import HealthResponse
 
 
 router = APIRouter(tags=["system"])

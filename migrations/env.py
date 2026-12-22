@@ -4,8 +4,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy.engine import Connection
 
-from app.core.database import database_url, engine
-from app.models import Base
+from app.infrastructure.database import database_url, engine
+from app.infrastructure.models import Base
 
 config = context.config
 
