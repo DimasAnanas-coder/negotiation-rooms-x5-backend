@@ -4,29 +4,20 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.core.exceptions import ApplicationError
+from app.core.exceptions import ApplicationError, DataValidationError, ErrorType
 from app.core.logger import logger
 from app.schemas.errors import Error, ErrorDetail, ErrorResponse
-from app.services.exceptions import AuthenticationRequiredError, InvalidCredentialsError
 
-APPLICATION_ERROR_MAP = {
-    InvalidCredentialsError: (
-        status.HTTP_401_UNAUTHORIZED,
-        "UNAUTHORIZED",
-        "Неверный логин или пароль",
-    ),
-    AuthenticationRequiredError: (
-        status.HTTP_401_UNAUTHORIZED,
-        "UNAUTHORIZED",
-        "Требуется действительный токен доступа",
-    ),
+ERROR_STATUS_MAP = {
+    ErrorType.BAD_REQUEST: status.HTTP_400_BAD_REQUEST,
+    ErrorType.UNAUTHORIZED: status.HTTP_401_UNAUTHORIZED,
+    ErrorType.FORBIDDEN: status.HTTP_403_FORBIDDEN,
+    ErrorType.NOT_FOUND: status.HTTP_404_NOT_FOUND,
+    ErrorType.CONFLICT: status.HTTP_409_CONFLICT,
+    ErrorType.LOCKED: status.HTTP_423_LOCKED,
+    ErrorType.VALIDATION_ERROR: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    ErrorType.INTERNAL_ERROR: status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
-
-INTERNAL_ERROR_RESPONSE = (
-    status.HTTP_500_INTERNAL_SERVER_ERROR,
-    "INTERNAL_ERROR",
-    "Внутренняя ошибка сервера",
-)
 
 validation_issues = {
     "missing": "required",
@@ -40,16 +31,19 @@ validation_issues = {
 
 
 def error_response(
-    status_code: int,
-    code: str,
-    message: str,
+    exception: ApplicationError,
     details: list[ErrorDetail] | None = None,
-    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
+    status_code = ERROR_STATUS_MAP[exception.error_type]
+    headers = (
+        {"WWW-Authenticate": "Bearer"}
+        if exception.error_type == ErrorType.UNAUTHORIZED
+        else None
+    )
     response = ErrorResponse(
         error=Error(
-            code=code,
-            message=message,
+            code=exception.code,
+            message=exception.message,
             details=details if details is not None else [],
             request_id=f"req_{uuid4().hex}",
         )
@@ -82,30 +76,16 @@ async def validation_error_handler(
         )
         for error in exception.errors()
     ]
-    return error_response(
-        422,
-        "VALIDATION_ERROR",
-        "Некорректные данные запроса",
-        details=details,
-    )
+    return error_response(DataValidationError(), details=details)
 
 
 async def application_error_handler(
     request: Request, exception: ApplicationError
 ) -> JSONResponse:
-    status_code, code, message = APPLICATION_ERROR_MAP.get(
-        type(exception), INTERNAL_ERROR_RESPONSE
-    )
-    if status_code >= 500:
+    if exception.error_type == ErrorType.INTERNAL_ERROR:
         logger.error("%s: %s", type(exception).__name__, exception)
 
-    headers = {"WWW-Authenticate": "Bearer"} if status_code == 401 else None
-    return error_response(
-        status_code,
-        code,
-        message,
-        headers=headers,
-    )
+    return error_response(exception)
 
 
 def register_error_handlers(app: FastAPI) -> None:

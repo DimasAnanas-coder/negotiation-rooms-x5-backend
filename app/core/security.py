@@ -26,7 +26,7 @@ def verify_password(password: str, password_hash: str) -> bool:
 def get_jwt_secret_key() -> str:
     secret_key = settings.jwt_secret_key.get_secret_value()
     if len(secret_key.encode("utf-8")) < 32:
-        raise TokenConfigurationError("JWT_SECRET_KEY must contain at least 32 bytes")
+        raise TokenConfigurationError()
     return secret_key
 
 

@@ -1,4 +1,4 @@
-from app.core.exceptions import ApplicationError
+from app.core.exceptions import ApplicationError, ErrorType
 
 
 class ServiceError(ApplicationError):
@@ -6,8 +6,18 @@ class ServiceError(ApplicationError):
 
 
 class InvalidCredentialsError(ServiceError):
-    pass
+    def __init__(self):
+        super().__init__(
+            ErrorType.UNAUTHORIZED,
+            "UNAUTHORIZED",
+            "Неверный логин или пароль",
+        )
 
 
 class AuthenticationRequiredError(ServiceError):
-    pass
+    def __init__(self):
+        super().__init__(
+            ErrorType.UNAUTHORIZED,
+            "UNAUTHORIZED",
+            "Требуется действительный токен доступа",
+        )
