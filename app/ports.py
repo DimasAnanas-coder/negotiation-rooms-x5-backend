@@ -1,6 +1,7 @@
+from collections.abc import Sequence
 from typing import Protocol
 
-from app.models import User
+from app.models import Resource, User
 
 
 class UserRepositoryPort(Protocol):
@@ -8,4 +9,22 @@ class UserRepositoryPort(Protocol):
         ...
 
     async def get_by_id(self, user_id: int) -> User | None:
+        ...
+
+
+class ResourceRepositoryPort(Protocol):
+    async def get_by_id(self, resource_id: int) -> Resource | None:
+        ...
+
+    async def create(
+        self, name: str, capacity: int, is_active: bool = True
+    ) -> Resource:
+        ...
+
+    async def list(
+        self, limit: int, offset: int, is_active: bool | None = None
+    ) -> Sequence[Resource]:
+        ...
+
+    async def count(self, is_active: bool | None = None) -> int:
         ...
