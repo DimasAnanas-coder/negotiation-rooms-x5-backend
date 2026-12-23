@@ -1,9 +1,12 @@
+from collections.abc import Sequence
+
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.mappers.user import to_service
 from app.infrastructure.models import User as UserORM
-from app.services.models import User
+from app.services.models import CreateUserData, User
 
 
 class UserRepository:
@@ -18,3 +21,26 @@ class UserRepository:
     async def get_by_id(self, user_id: int) -> User | None:
         user = await self.session.get(UserORM, user_id)
         return to_service(user) if user is not None else None
+
+    async def create_many_if_absent(
+        self, users: Sequence[CreateUserData]
+    ) -> Sequence[User]:
+        if not users:
+            return []
+
+        values = [
+            {
+                "username": user.username,
+                "password_hash": user.password_hash,
+                "role": user.role,
+            }
+            for user in users
+        ]
+        statement = (
+            insert(UserORM)
+            .values(values)
+            .on_conflict_do_nothing(index_elements=[UserORM.username])
+            .returning(UserORM)
+        )
+        created_users = await self.session.scalars(statement)
+        return [to_service(user) for user in created_users.all()]

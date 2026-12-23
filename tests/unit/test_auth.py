@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -12,7 +13,7 @@ from app.core.security import create_access_token, hash_password
 from app.dependencies.auth import get_current_user, get_user_repository
 from app.main import app
 from app.presentation.error_handlers import register_error_handlers
-from app.services.models import User, UserRole
+from app.services.models import CreateUserData, User, UserRole
 
 
 class FakeUserRepository:
@@ -24,6 +25,11 @@ class FakeUserRepository:
 
     async def get_by_id(self, user_id: int) -> User | None:
         return self.user if self.user.id == user_id else None
+
+    async def create_many_if_absent(
+        self, users: Sequence[CreateUserData]
+    ) -> Sequence[User]:
+        raise NotImplementedError
 
 
 @pytest.fixture

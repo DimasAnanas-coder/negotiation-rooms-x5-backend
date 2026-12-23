@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
-from app.services.models import Resource, User
+from app.services.models import CreateUserData, Resource, User
 
 
 class UserRepositoryPort(Protocol):
@@ -10,6 +10,11 @@ class UserRepositoryPort(Protocol):
         ...
 
     async def get_by_id(self, user_id: int) -> User | None:
+        ...
+
+    async def create_many_if_absent(
+        self, users: Sequence[CreateUserData]
+    ) -> Sequence[User]:
         ...
 
 
@@ -32,6 +37,10 @@ class ResourceRepositoryPort(Protocol):
 
 
 class UnitOfWorkPort(Protocol):
+    @property
+    def users(self) -> UserRepositoryPort:
+        ...
+
     @property
     def resources(self) -> ResourceRepositoryPort:
         ...

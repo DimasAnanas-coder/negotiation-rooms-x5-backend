@@ -13,3 +13,10 @@ class User:
     username: str
     password_hash: str = field(repr=False)
     role: UserRole
+
+
+@dataclass(frozen=True)
+class CreateUserData:
+    username: str
+    password_hash: str = field(repr=False)
+    role: UserRole

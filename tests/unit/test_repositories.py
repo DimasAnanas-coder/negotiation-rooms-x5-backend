@@ -8,7 +8,8 @@ from app.infrastructure.models import Resource as ResourceORM
 from app.infrastructure.models import User as UserORM
 from app.infrastructure.repositories.resource import ResourceRepository
 from app.infrastructure.repositories.user import UserRepository
-from app.services.models import Resource, User, UserRole
+from app.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
+from app.services.models import CreateUserData, Resource, User, UserRole
 
 pytestmark = pytest.mark.asyncio
 
@@ -66,6 +67,35 @@ async def test_user_repository_returns_none_for_missing_user(session):
 
     assert await repository.get_by_id(42) is None
     assert await repository.get_by_username("missing") is None
+
+
+async def test_user_repository_create_many_maps_only_inserted_users(session, orm_user):
+    users = [
+        CreateUserData("alice", "test-hash", UserRole.EMPLOYEE),
+        CreateUserData("bob", "other-hash", UserRole.ADMIN),
+    ]
+    session.scalars.return_value = Mock()
+    session.scalars.return_value.all.return_value = [orm_user]
+
+    created = await UserRepository(session).create_many_if_absent(users)
+
+    assert created == [User(42, "alice", "test-hash", UserRole.EMPLOYEE)]
+    statement = session.scalars.call_args.args[0]
+    assert "ON CONFLICT (username) DO NOTHING" in str(statement)
+    session.scalars.assert_awaited_once()
+    session.commit.assert_not_awaited()
+
+
+async def test_user_repository_create_many_accepts_empty_input(session):
+    assert await UserRepository(session).create_many_if_absent([]) == []
+    session.scalars.assert_not_awaited()
+
+
+async def test_unit_of_work_repositories_share_session(session):
+    unit_of_work = SqlAlchemyUnitOfWork(session)
+
+    assert unit_of_work.users.session is session
+    assert unit_of_work.resources.session is session
 
 
 async def test_resource_repository_get_returns_service_model(session, orm_resource):
