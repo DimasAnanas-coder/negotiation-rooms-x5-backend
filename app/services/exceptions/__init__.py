@@ -1,11 +1,13 @@
 from .auth import AuthenticationRequiredError, InvalidCredentialsError
 from .base import ForbiddenError, ServiceError
 from .booking import (
+    BookingAccessForbiddenError,
     BookingCommentTooLongError,
     BookingDurationTooLongError,
     BookingDurationTooShortError,
     BookingEndBeforeStartError,
     BookingLimitReachedError,
+    BookingNotFoundError,
     BookingResourceIdError,
     BookingStartAlignmentError,
     BookingStartInPastError,
@@ -28,11 +30,13 @@ from .validation import InvalidPaginationLimitError, InvalidPaginationOffsetErro
 
 __all__ = [
     "AuthenticationRequiredError",
+    "BookingAccessForbiddenError",
     "BookingCommentTooLongError",
     "BookingDurationTooLongError",
     "BookingDurationTooShortError",
     "BookingEndBeforeStartError",
     "BookingLimitReachedError",
+    "BookingNotFoundError",
     "BookingPersistenceError",
     "BookingResourceIdError",
     "BookingStartAlignmentError",

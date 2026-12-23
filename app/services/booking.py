@@ -1,24 +1,37 @@
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
 from app.services.exceptions import (
     AuthenticationRequiredError,
+    BookingAccessForbiddenError,
     BookingCommentTooLongError,
     BookingDurationTooLongError,
     BookingDurationTooShortError,
     BookingEndBeforeStartError,
     BookingLimitReachedError,
+    BookingNotFoundError,
     BookingResourceIdError,
     BookingStartAlignmentError,
     BookingStartInPastError,
+    BookingTimezoneRequiredError,
+    InvalidPaginationLimitError,
+    InvalidPaginationOffsetError,
     NonWorkingDayError,
     ResourceInactiveError,
     ResourceNotFoundError,
     SlotTakenError,
 )
 from app.services.idempotency import booking_request_hash, replay_booking
-from app.services.models import Booking, CreateBookingData, User
+from app.services.models import (
+    Booking,
+    BookingFilters,
+    BookingSort,
+    CreateBookingData,
+    Page,
+    User,
+)
 from app.services.ports import CalendarPort, UnitOfWorkPort
 
 MOSCOW_TZ = timezone(timedelta(hours=3), "MSK")
@@ -88,6 +101,50 @@ class BookingService:
             )
             await self.unit_of_work.idempotency.save(idempotency_key, request_hash, booking)
             return booking
+
+    async def get_by_id(self, current_user: User, booking_id: int) -> Booking:
+        if not 1 <= booking_id <= 2**63 - 1:
+            raise BookingNotFoundError(booking_id)
+
+        async with self.unit_of_work.begin():
+            booking = await self.unit_of_work.bookings.get_by_id(booking_id)
+            if booking is None:
+                raise BookingNotFoundError(booking_id)
+            if booking.user_id != current_user.id:
+                raise BookingAccessForbiddenError()
+            return booking
+
+    async def list(
+        self,
+        current_user: User,
+        limit: int = 20,
+        offset: int = 0,
+        filters: BookingFilters = BookingFilters(),
+        sort: BookingSort = BookingSort.STARTS_AT,
+    ) -> Page[Booking]:
+        if limit < 1:
+            raise InvalidPaginationLimitError()
+        if offset < 0:
+            raise InvalidPaginationOffsetError()
+        if filters.resource_id is not None and not (
+            -(2**63) <= filters.resource_id <= 2**63 - 1
+        ):
+            raise BookingResourceIdError()
+        if filters.starts_from is not None and filters.starts_from.utcoffset() is None:
+            raise BookingTimezoneRequiredError("from")
+        if filters.starts_to is not None and filters.starts_to.utcoffset() is None:
+            raise BookingTimezoneRequiredError("to")
+
+        limit = min(limit, 100)
+
+        async with self.unit_of_work.begin():
+            total = await self.unit_of_work.bookings.count(current_user.id, filters)
+            data: Sequence[Booking] = []
+            if offset < total:
+                data = await self.unit_of_work.bookings.list(
+                    current_user.id, limit, offset, filters, sort
+                )
+            return Page(data=data, total=total, limit=limit, offset=offset)
 
     @staticmethod
     def _validate_data(data: CreateBookingData) -> None:

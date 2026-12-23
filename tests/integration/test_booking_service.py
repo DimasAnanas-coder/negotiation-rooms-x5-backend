@@ -14,13 +14,17 @@ from app.infrastructure.models import User as UserORM
 from app.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 from app.services.booking import BookingService
 from app.services.exceptions import (
+    BookingAccessForbiddenError,
     BookingLimitReachedError,
+    BookingNotFoundError,
     IdempotencyMismatchError,
     IdempotencyPersistenceError,
     SlotTakenError,
 )
 from app.services.models import (
     Booking,
+    BookingFilters,
+    BookingSort,
     BookingStatus,
     CalendarDay,
     CreateBookingData,
@@ -42,6 +46,98 @@ async def create(user_id, data, key, calendar=None):
     async with session_factory() as session:
         service = BookingService(SqlAlchemyUnitOfWork(session), calendar)
         return await service.create(user, data, key)
+
+
+async def test_read_bookings_with_owner_filters_and_pagination(booking_factory):
+    make_booking, resources = booking_factory
+    user_id = make_booking().user_id
+    async with session_factory.begin() as session:
+        other_user = UserORM(username=f"booking-reader-{uuid4().hex}", password_hash="unused")
+        session.add(other_user)
+        await session.flush()
+        other_user_id = other_user.id
+        first = make_booking(created_at=START + timedelta(minutes=2))
+        second = make_booking(
+            starts_at=END,
+            ends_at=END + timedelta(hours=1),
+            status=BookingStatus.CONFIRMED,
+            created_at=START + timedelta(minutes=1),
+        )
+        third = make_booking(
+            resource_id=resources[1],
+            status=BookingStatus.CANCELLED,
+            created_at=START,
+        )
+        foreign = make_booking(resource_id=resources[1], user_id=other_user_id)
+        session.add_all([first, second, third, foreign])
+        await session.flush()
+        first_id, second_id, third_id, foreign_id = first.id, second.id, third.id, foreign.id
+
+    user = User(user_id, "test", "unused", UserRole.EMPLOYEE)
+    other = User(other_user_id, "other", "unused", UserRole.ADMIN)
+    calendar = AsyncMock(spec=CalendarPort)
+
+    try:
+        async with session_factory() as session:
+            service = BookingService(SqlAlchemyUnitOfWork(session), calendar)
+            booking = await service.get_by_id(user, first_id)
+            assert booking.id == first_id
+            assert booking.status is BookingStatus.PENDING
+
+            with pytest.raises(BookingAccessForbiddenError):
+                await service.get_by_id(other, first_id)
+            with pytest.raises(BookingAccessForbiddenError):
+                await service.get_by_id(user, foreign_id)
+            with pytest.raises(BookingNotFoundError):
+                await service.get_by_id(user, 2**63 - 1)
+
+            page = await service.list(user, limit=2)
+            assert [item.id for item in page.data] == [first_id, third_id]
+            assert page.total == 3
+            assert page.has_more
+            tail = await service.list(user, limit=2, offset=2)
+            assert [item.id for item in tail.data] == [second_id]
+            assert tail.total == 3
+            assert not tail.has_more
+
+            orders = {
+                BookingSort.STARTS_AT_DESC: [second_id, third_id, first_id],
+                BookingSort.CREATED_AT: [third_id, second_id, first_id],
+                BookingSort.CREATED_AT_DESC: [first_id, second_id, third_id],
+            }
+            for sort, expected in orders.items():
+                sorted_page = await service.list(user, sort=sort)
+                assert [item.id for item in sorted_page.data] == expected
+
+            filters = BookingFilters(
+                resource_id=resources[0],
+                status=BookingStatus.CONFIRMED,
+                starts_from=END,
+                starts_to=END + timedelta(hours=1),
+            )
+            filtered = await service.list(user, filters=filters)
+            assert [item.id for item in filtered.data] == [second_id]
+            assert filtered.total == 1
+
+            boundary = await service.list(
+                user, filters=BookingFilters(starts_from=START, starts_to=END)
+            )
+            assert [item.id for item in boundary.data] == [first_id, third_id]
+            assert boundary.total == 2
+            empty = await service.list(
+                user, filters=BookingFilters(starts_from=END, starts_to=END)
+            )
+            assert empty.data == []
+            assert empty.total == 0
+
+            other_page = await service.list(other)
+            assert [item.id for item in other_page.data] == [foreign_id]
+            assert other_page.total == 1
+            calendar.get_day.assert_not_awaited()
+    finally:
+        async with session_factory.begin() as session:
+            await session.execute(delete(BookingORM).where(BookingORM.user_id == other_user_id))
+            await session.execute(delete(UserORM).where(UserORM.id == other_user_id))
 
 
 async def test_persist_and_replay_original_response(booking_factory):

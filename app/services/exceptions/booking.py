@@ -2,7 +2,21 @@ from datetime import date
 
 from app.core.exceptions import DataValidationError, ErrorDetailData, ErrorType
 
-from .base import ServiceError
+from .base import ForbiddenError, ServiceError
+
+
+class BookingNotFoundError(ServiceError):
+    def __init__(self, booking_id: int):
+        super().__init__(
+            ErrorType.NOT_FOUND,
+            "NOT_FOUND",
+            f"Бронь с ID {booking_id} не найдена",
+        )
+
+
+class BookingAccessForbiddenError(ForbiddenError):
+    def __init__(self):
+        super().__init__("Операция доступна только владельцу брони")
 
 
 class SlotTakenError(ServiceError):

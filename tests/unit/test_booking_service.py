@@ -10,16 +10,21 @@ from app.core.exceptions import ErrorType
 from app.services.booking import BookingService
 from app.services.exceptions import (
     AuthenticationRequiredError,
+    BookingAccessForbiddenError,
     BookingCommentTooLongError,
     BookingDurationTooLongError,
     BookingDurationTooShortError,
     BookingEndBeforeStartError,
     BookingLimitReachedError,
+    BookingNotFoundError,
     BookingResourceIdError,
     BookingStartAlignmentError,
     BookingStartInPastError,
     BookingTimezoneRequiredError,
+    ForbiddenError,
     IdempotencyMismatchError,
+    InvalidPaginationLimitError,
+    InvalidPaginationOffsetError,
     NonWorkingDayError,
     ResourceInactiveError,
     ResourceNotFoundError,
@@ -28,10 +33,13 @@ from app.services.exceptions import (
 from app.services.idempotency import booking_request_hash
 from app.services.models import (
     Booking,
+    BookingFilters,
     BookingIdempotency,
+    BookingSort,
     BookingStatus,
     CalendarDay,
     CreateBookingData,
+    Page,
     Resource,
     User,
     UserRole,
@@ -88,6 +96,146 @@ def service():
 
     calendar.get_day.side_effect = get_day
     return BookingService(unit_of_work, calendar)
+
+
+@pytest.mark.parametrize("role", [UserRole.EMPLOYEE, UserRole.ADMIN])
+async def test_get_own_booking(service, role):
+    user = replace(USER, role=role)
+    service.unit_of_work.bookings.get_by_id.return_value = BOOKING
+
+    assert await service.get_by_id(user, BOOKING.id) == BOOKING
+    service.unit_of_work.bookings.get_by_id.assert_awaited_once_with(BOOKING.id)
+    service.unit_of_work.bookings.get_by_id_for_update.assert_not_awaited()
+    service.calendar.get_day.assert_not_awaited()
+
+
+async def test_get_missing_booking(service):
+    service.unit_of_work.bookings.get_by_id.return_value = None
+
+    with pytest.raises(BookingNotFoundError) as error:
+        await service.get_by_id(USER, 999)
+
+    assert error.value.error_type is ErrorType.NOT_FOUND
+    assert error.value.code == "NOT_FOUND"
+
+
+@pytest.mark.parametrize("booking_id", [0, -1, 2**63])
+async def test_get_out_of_range_booking_id(service, booking_id):
+    with pytest.raises(BookingNotFoundError):
+        await service.get_by_id(USER, booking_id)
+    service.unit_of_work.bookings.get_by_id.assert_not_awaited()
+
+
+@pytest.mark.parametrize("role", [UserRole.EMPLOYEE, UserRole.ADMIN])
+async def test_get_foreign_booking_forbidden(service, role):
+    user = replace(USER, id=USER.id + 1, role=role)
+    service.unit_of_work.bookings.get_by_id.return_value = BOOKING
+
+    with pytest.raises(BookingAccessForbiddenError) as error:
+        await service.get_by_id(user, BOOKING.id)
+
+    assert isinstance(error.value, ForbiddenError)
+    assert error.value.error_type is ErrorType.FORBIDDEN
+    assert error.value.code == "FORBIDDEN"
+
+
+@pytest.mark.parametrize("sort", list(BookingSort))
+async def test_list_uses_owner_filters_and_sort(service, sort):
+    filters = BookingFilters(RESOURCE.id, BookingStatus.PENDING, START, END)
+    repository = service.unit_of_work.bookings
+    repository.count.return_value = 3
+    repository.list.return_value = [BOOKING]
+
+    page = await service.list(USER, limit=1, offset=1, filters=filters, sort=sort)
+
+    assert page == Page([BOOKING], total=3, limit=1, offset=1)
+    assert page.has_more
+    repository.count.assert_awaited_once_with(USER.id, filters)
+    repository.list.assert_awaited_once_with(USER.id, 1, 1, filters, sort)
+    assert service.unit_of_work.begin.call_count == 1
+    service.calendar.get_day.assert_not_awaited()
+
+
+async def test_list_default_pagination(service):
+    repository = service.unit_of_work.bookings
+    repository.count.return_value = 1
+    repository.list.return_value = [BOOKING]
+
+    page = await service.list(USER)
+
+    assert page == Page([BOOKING], total=1, limit=20, offset=0)
+    assert not page.has_more
+    repository.list.assert_awaited_once_with(
+        USER.id, 20, 0, BookingFilters(), BookingSort.STARTS_AT
+    )
+
+
+async def test_list_caps_limit_for_admin(service):
+    admin = replace(USER, role=UserRole.ADMIN)
+    repository = service.unit_of_work.bookings
+    repository.count.return_value = 1
+    repository.list.return_value = [BOOKING]
+
+    page = await service.list(admin, limit=99999)
+
+    assert page.limit == 100
+    repository.count.assert_awaited_once_with(admin.id, BookingFilters())
+    repository.list.assert_awaited_once_with(
+        admin.id, 100, 0, BookingFilters(), BookingSort.STARTS_AT
+    )
+
+
+@pytest.mark.parametrize("total,offset", [(0, 0), (3, 3), (3, 10**30)])
+async def test_list_empty_page(service, total, offset):
+    repository = service.unit_of_work.bookings
+    repository.count.return_value = total
+
+    page = await service.list(USER, offset=offset)
+
+    assert page == Page([], total=total, limit=20, offset=offset)
+    assert not page.has_more
+    repository.list.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "limit,offset,filters,error_type,field",
+    [
+        (0, 0, BookingFilters(), InvalidPaginationLimitError, "limit"),
+        (1, -1, BookingFilters(), InvalidPaginationOffsetError, "offset"),
+        (1, 0, BookingFilters(resource_id=2**63), BookingResourceIdError, "resource_id"),
+        (
+            1,
+            0,
+            BookingFilters(resource_id=-(2**63) - 1),
+            BookingResourceIdError,
+            "resource_id",
+        ),
+        (
+            1,
+            0,
+            BookingFilters(starts_from=START.replace(tzinfo=None)),
+            BookingTimezoneRequiredError,
+            "from",
+        ),
+        (
+            1,
+            0,
+            BookingFilters(starts_to=END.replace(tzinfo=None)),
+            BookingTimezoneRequiredError,
+            "to",
+        ),
+    ],
+)
+async def test_list_rejects_invalid_parameters(
+    service, limit, offset, filters, error_type, field
+):
+    with pytest.raises(error_type) as error:
+        await service.list(USER, limit=limit, offset=offset, filters=filters)
+
+    assert error.value.error_type is ErrorType.VALIDATION_ERROR
+    assert error.value.details[0].field == field
+    service.unit_of_work.begin.assert_not_called()
+    service.unit_of_work.bookings.count.assert_not_awaited()
 
 
 async def test_create_checks_and_saves_booking(service):
