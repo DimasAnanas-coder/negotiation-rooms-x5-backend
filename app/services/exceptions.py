@@ -35,3 +35,8 @@ class ResourceNotFoundError(ServiceError):
             "NOT_FOUND",
             f"Переговорная с ID {resource_id} не найдена",
         )
+
+
+class SlotTakenError(ServiceError):
+    def __init__(self):
+        super().__init__(ErrorType.CONFLICT, "SLOT_TAKEN", "Это время уже занято")

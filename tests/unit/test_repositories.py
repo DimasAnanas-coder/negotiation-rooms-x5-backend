@@ -96,6 +96,7 @@ async def test_unit_of_work_repositories_share_session(session):
 
     assert unit_of_work.users.session is session
     assert unit_of_work.resources.session is session
+    assert unit_of_work.bookings.session is session
 
 
 async def test_resource_repository_get_returns_service_model(session, orm_resource):
