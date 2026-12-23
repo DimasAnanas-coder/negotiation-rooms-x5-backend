@@ -9,7 +9,7 @@ from pydantic import SecretStr
 from app.core.config import settings
 from app.core.security import create_access_token
 from app.dependencies.auth import get_user_repository
-from app.dependencies.resource import get_unit_of_work
+from app.dependencies.unit_of_work import get_unit_of_work
 from app.main import app
 from app.services.models import Resource, User, UserRole
 from app.services.ports import ResourceRepositoryPort, UnitOfWorkPort, UserRepositoryPort
