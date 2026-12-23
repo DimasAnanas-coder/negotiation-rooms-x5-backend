@@ -40,3 +40,12 @@ class ResourceNotFoundError(ServiceError):
 class SlotTakenError(ServiceError):
     def __init__(self):
         super().__init__(ErrorType.CONFLICT, "SLOT_TAKEN", "Это время уже занято")
+
+
+class IdempotencyMismatchError(ServiceError):
+    def __init__(self):
+        super().__init__(
+            ErrorType.CONFLICT,
+            "IDEMPOTENCY_MISMATCH",
+            "Ключ идемпотентности уже использован для запроса с другими данными",
+        )

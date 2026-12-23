@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
 from app.infrastructure.repositories.booking import BookingRepository
+from app.infrastructure.repositories.idempotency import BookingIdempotencyRepository
 from app.infrastructure.repositories.resource import ResourceRepository
 from app.infrastructure.repositories.user import UserRepository
 
@@ -11,6 +12,7 @@ class SqlAlchemyUnitOfWork:
         self._users = UserRepository(session)
         self._resources = ResourceRepository(session)
         self._bookings = BookingRepository(session)
+        self._idempotency = BookingIdempotencyRepository(session)
 
     @property
     def users(self) -> UserRepository:
@@ -23,6 +25,10 @@ class SqlAlchemyUnitOfWork:
     @property
     def bookings(self) -> BookingRepository:
         return self._bookings
+
+    @property
+    def idempotency(self) -> BookingIdempotencyRepository:
+        return self._idempotency
 
     def begin(self) -> AsyncSessionTransaction:
         return self.session.begin()

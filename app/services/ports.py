@@ -2,10 +2,12 @@ from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 from datetime import datetime
 from typing import Protocol
+from uuid import UUID
 
 from app.services.models import (
     Booking,
     BookingFilters,
+    BookingIdempotency,
     BookingSort,
     BookingStatus,
     CreateBookingData,
@@ -20,6 +22,9 @@ class UserRepositoryPort(Protocol):
         ...
 
     async def get_by_id(self, user_id: int) -> User | None:
+        ...
+
+    async def get_by_id_for_update(self, user_id: int) -> User | None:
         ...
 
     async def create_many_if_absent(
@@ -93,6 +98,16 @@ class BookingRepositoryPort(Protocol):
         ...
 
 
+class BookingIdempotencyRepositoryPort(Protocol):
+    async def get(self, user_id: int, key: UUID) -> BookingIdempotency | None:
+        ...
+
+    async def save(
+        self, key: UUID, request_hash: str, booking: Booking
+    ) -> BookingIdempotency:
+        ...
+
+
 class UnitOfWorkPort(Protocol):
     @property
     def users(self) -> UserRepositoryPort:
@@ -104,6 +119,10 @@ class UnitOfWorkPort(Protocol):
 
     @property
     def bookings(self) -> BookingRepositoryPort:
+        ...
+
+    @property
+    def idempotency(self) -> BookingIdempotencyRepositoryPort:
         ...
 
     def begin(self) -> AbstractAsyncContextManager[object]:

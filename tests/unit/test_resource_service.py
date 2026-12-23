@@ -9,6 +9,7 @@ from app.core.exceptions import DataValidationError, ErrorType
 from app.services.exceptions import ForbiddenError, ResourceNotFoundError
 from app.services.models import CreateResourceData, Resource, User, UserRole
 from app.services.ports import (
+    BookingIdempotencyRepositoryPort,
     BookingRepositoryPort,
     ResourceRepositoryPort,
     UserRepositoryPort,
@@ -22,6 +23,7 @@ class FakeUnitOfWork:
     def __init__(self):
         self.users = AsyncMock(spec=UserRepositoryPort)
         self.bookings = AsyncMock(spec=BookingRepositoryPort)
+        self.idempotency = AsyncMock(spec=BookingIdempotencyRepositoryPort)
         self._resources = AsyncMock(spec=ResourceRepositoryPort)
         self.commits = 0
         self.rollbacks = 0

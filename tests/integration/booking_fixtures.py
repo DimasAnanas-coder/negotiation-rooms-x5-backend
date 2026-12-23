@@ -5,7 +5,7 @@ import pytest_asyncio
 from sqlalchemy import delete
 
 from app.infrastructure.database import engine, session_factory
-from app.infrastructure.models import Booking, Resource, User
+from app.infrastructure.models import Booking, BookingIdempotency, Resource, User
 
 START = datetime(2030, 1, 1, 10, tzinfo=timezone.utc)
 END = START + timedelta(hours=1)
@@ -39,6 +39,9 @@ async def booking_factory():
             yield make_booking, resource_ids
         finally:
             async with session_factory.begin() as session:
+                await session.execute(
+                    delete(BookingIdempotency).where(BookingIdempotency.user_id == user_id)
+                )
                 await session.execute(
                     delete(Booking).where(Booking.resource_id.in_(resource_ids))
                 )
