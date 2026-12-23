@@ -3,6 +3,12 @@ prod = [
     "fastapi",
     "uvicorn",
     "pydantic",
+    "pydantic-settings",
+    "sqlalchemy[asyncio]>=2,<3",
+    "asyncpg",
+    "alembic",
+    "pwdlib[argon2]",
+    "pyjwt",
 ]
 
 dev = [

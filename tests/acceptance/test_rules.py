@@ -11,7 +11,7 @@ from datetime import date, datetime, time, timedelta
 
 import pytest
 
-from .conftest import MSK, assert_error_shape, idem, next_working_day, slot
+from ..conftest import MSK, assert_error_shape, idem, next_working_day, slot
 
 pytestmark = pytest.mark.asyncio
 

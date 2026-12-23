@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from .conftest import assert_error_shape, idem, slot
+from ..conftest import assert_error_shape, idem, slot
 
 pytestmark = pytest.mark.asyncio
 
