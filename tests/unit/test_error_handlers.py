@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.core.exceptions import ErrorType
 from app.presentation.error_handlers import register_error_handlers
 from app.services.exceptions import (
+    BookingDurationTooLongError,
     BookingPersistenceError,
     BookingTimezoneRequiredError,
     IdempotencyPersistenceError,
@@ -34,10 +35,12 @@ def test_error_type_determines_status_and_preserves_error_payload(
 ):
     app = FastAPI()
     register_error_handlers(app)
+    exception = ServiceError(error_type, code, message)
+    assert exception.message == str(exception) == message
 
     @app.get("/error")
     async def fail():
-        raise ServiceError(error_type, code, message)
+        raise exception
 
     with TestClient(app) as client:
         response = client.get("/error")
@@ -80,3 +83,27 @@ def test_concrete_application_errors_are_mapped(exception, status_code):
     assert error["code"] == exception.code
     assert error["message"] == exception.message
     assert error["request_id"]
+
+
+def test_booking_validation_error_contains_field_details():
+    app = FastAPI()
+    register_error_handlers(app)
+    exception = BookingDurationTooLongError()
+
+    @app.get("/error")
+    async def fail():
+        raise exception
+
+    with TestClient(app) as client:
+        response = client.get("/error")
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["message"] == "Некорректные данные запроса"
+    assert error["details"] == [
+        {
+            "field": "ends_at",
+            "issue": "business_rule",
+            "message": "Длительность брони не может превышать 8 часов",
+        }
+    ]

@@ -4,7 +4,12 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.core.exceptions import ApplicationError, DataValidationError, ErrorType
+from app.core.exceptions import (
+    ApplicationError,
+    DataValidationError,
+    ErrorDetailData,
+    ErrorType,
+)
 from app.core.logger import logger
 from app.presentation.schemas.errors import Error, ErrorDetail, ErrorResponse
 
@@ -36,10 +41,7 @@ validation_issues = {
 }
 
 
-def error_response(
-    exception: ApplicationError,
-    details: list[ErrorDetail] | None = None,
-) -> JSONResponse:
+def error_response(exception: ApplicationError) -> JSONResponse:
     status_code = ERROR_STATUS_MAP[exception.error_type]
     headers = (
         {"WWW-Authenticate": "Bearer"}
@@ -50,7 +52,10 @@ def error_response(
         error=Error(
             code=exception.code,
             message=exception.message,
-            details=details if details is not None else [],
+            details=[
+                ErrorDetail(field=detail.field, issue=detail.issue, message=detail.message)
+                for detail in exception.details
+            ],
             request_id=f"req_{uuid4().hex}",
         )
     )
@@ -75,14 +80,14 @@ async def validation_error_handler(
     request: Request, exception: RequestValidationError
 ) -> JSONResponse:
     details = [
-        ErrorDetail(
+        ErrorDetailData(
             field=validation_field(error["loc"]),
             issue=validation_issues.get(error["type"], error["type"]),
             message=error["msg"],
         )
         for error in exception.errors()
     ]
-    return error_response(DataValidationError(), details=details)
+    return error_response(DataValidationError(details=details))
 
 
 async def application_error_handler(

@@ -1,4 +1,6 @@
-from app.core.exceptions import DataValidationError, ErrorType
+from datetime import date
+
+from app.core.exceptions import DataValidationError, ErrorDetailData, ErrorType
 
 from .base import ServiceError
 
@@ -17,7 +19,66 @@ class IdempotencyMismatchError(ServiceError):
         )
 
 
-class BookingTimezoneRequiredError(DataValidationError):
+class BookingValidationError(DataValidationError):
+    def __init__(self, field: str, message: str, issue: str = "business_rule"):
+        super().__init__(details=[ErrorDetailData(field, issue, message)])
+
+
+class BookingTimezoneRequiredError(BookingValidationError):
     def __init__(self, field: str):
-        self.field = field
-        super().__init__(f"Поле {field} должно содержать часовой пояс")
+        super().__init__(field, f"Поле {field} должно содержать часовой пояс", "format")
+
+
+class BookingResourceIdError(BookingValidationError):
+    def __init__(self):
+        super().__init__("resource_id", "Некорректный ID переговорной")
+
+
+class BookingCommentTooLongError(BookingValidationError):
+    def __init__(self):
+        super().__init__("comment", "Комментарий не может превышать 500 символов", "maximum")
+
+
+class BookingStartInPastError(BookingValidationError):
+    def __init__(self):
+        super().__init__("starts_at", "Начало брони должно быть в будущем")
+
+
+class BookingEndBeforeStartError(BookingValidationError):
+    def __init__(self):
+        super().__init__("ends_at", "Конец брони должен быть позже начала")
+
+
+class BookingDurationTooShortError(BookingValidationError):
+    def __init__(self):
+        super().__init__("ends_at", "Длительность брони должна быть не менее 15 минут")
+
+
+class BookingDurationTooLongError(BookingValidationError):
+    def __init__(self):
+        super().__init__("ends_at", "Длительность брони не может превышать 8 часов")
+
+
+class BookingStartAlignmentError(BookingValidationError):
+    def __init__(self):
+        super().__init__("starts_at", "Начало брони должно быть кратно 15 минутам")
+
+
+class NonWorkingDayError(ServiceError):
+    def __init__(self, day: date):
+        message = f"Дата {day:%d.%m.%Y} является нерабочим днём"
+        super().__init__(
+            ErrorType.VALIDATION_ERROR,
+            "NON_WORKING_DAY",
+            "Некорректные данные запроса",
+            details=[ErrorDetailData("starts_at", "business_rule", message)],
+        )
+
+
+class BookingLimitReachedError(ServiceError):
+    def __init__(self):
+        super().__init__(
+            ErrorType.CONFLICT,
+            "BOOKING_LIMIT_REACHED",
+            "У сотрудника уже есть 5 активных броней",
+        )

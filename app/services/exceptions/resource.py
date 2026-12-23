@@ -15,3 +15,12 @@ class ResourceNotFoundError(ServiceError):
             "NOT_FOUND",
             f"Переговорная с ID {resource_id} не найдена",
         )
+
+
+class ResourceInactiveError(ServiceError):
+    def __init__(self):
+        super().__init__(
+            ErrorType.CONFLICT,
+            "RESOURCE_INACTIVE",
+            "Переговорная неактивна",
+        )

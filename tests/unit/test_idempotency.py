@@ -51,4 +51,7 @@ def test_hash_rejects_naive_datetime(data, field):
     with pytest.raises(BookingTimezoneRequiredError) as error:
         booking_request_hash(replace(data, **{field: naive}))
     assert isinstance(error.value, DataValidationError)
-    assert error.value.field == field
+    assert error.value.message == "Некорректные данные запроса"
+    assert error.value.details[0].field == field
+    assert error.value.details[0].issue == "format"
+    assert error.value.details[0].message == f"Поле {field} должно содержать часовой пояс"

@@ -166,17 +166,23 @@ async def test_list_caps_limit(service, unit_of_work, resource):
 
 
 @pytest.mark.parametrize(
-    "limit,offset,exception_type",
-    [(0, 0, InvalidPaginationLimitError), (1, -1, InvalidPaginationOffsetError)],
+    "limit,offset,exception_type,field",
+    [
+        (0, 0, InvalidPaginationLimitError, "limit"),
+        (1, -1, InvalidPaginationOffsetError, "offset"),
+    ],
 )
 async def test_list_rejects_invalid_pagination(
-    service, unit_of_work, limit, offset, exception_type
+    service, unit_of_work, limit, offset, exception_type, field
 ):
     with pytest.raises(exception_type) as error:
         await service.list(limit, offset)
 
     assert isinstance(error.value, DataValidationError)
     assert error.value.code == "VALIDATION_ERROR"
+    assert error.value.message == "Некорректные данные запроса"
+    assert error.value.details[0].field == field
+    assert error.value.details[0].issue == "minimum"
     unit_of_work.resources.list.assert_not_awaited()
     unit_of_work.resources.count.assert_not_awaited()
 
