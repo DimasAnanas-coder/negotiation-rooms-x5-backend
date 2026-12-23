@@ -1,6 +1,6 @@
 # Negotiation Rooms
 
-Backend-сервис бронирования переговорных комнат. На текущем этапе основной API реализует проверку живости (`GET /api/v1/health`) и получение токена (`POST /api/v1/auth/token`). Заглушка производственного календаря запускается отдельно.
+Backend-сервис бронирования переговорных комнат. На текущем этапе основной API реализует проверку живости (`GET /api/v1/health`), получение токена (`POST /api/v1/auth/token`), создание и чтение переговорных (`/api/v1/resources`). Заглушка производственного календаря запускается отдельно.
 
 ## Подготовка окружения
 
@@ -248,10 +248,11 @@ python -m pytest tests/acceptance -v
 python -m pytest tests/acceptance --collect-only -q
 ```
 
-На текущем этапе можно запустить только реализованный healthcheck (основной API должен быть запущен на порту 8000):
+На текущем этапе можно проверить healthcheck и запрет создания переговорных для сотрудников (основной API должен быть запущен на порту 8000):
 
 ```bash
-python -m pytest tests/acceptance/test_contract.py::test_health_is_public -v
+python -m pytest tests/acceptance/test_contract.py::test_health_is_public \
+  tests/acceptance/test_contract.py::test_only_admin_creates_resources -v
 ```
 
 ## Модульные тесты

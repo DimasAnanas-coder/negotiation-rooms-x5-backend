@@ -25,7 +25,13 @@ validation_issues = {
     "string_too_long": "maximum",
     "too_short": "minimum",
     "too_long": "maximum",
+    "greater_than_equal": "minimum",
+    "less_than_equal": "maximum",
     "string_type": "format",
+    "int_parsing": "format",
+    "int_type": "format",
+    "bool_parsing": "format",
+    "bool_type": "format",
     "json_invalid": "format",
 }
 

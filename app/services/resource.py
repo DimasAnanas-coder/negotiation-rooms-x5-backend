@@ -1,6 +1,6 @@
 from app.core.exceptions import DataValidationError
 from app.services.exceptions import ForbiddenError, ResourceNotFoundError
-from app.services.models import Resource, ResourcePage, User, UserRole
+from app.services.models import CreateResourceData, Resource, ResourcePage, User, UserRole
 from app.services.ports import UnitOfWorkPort
 
 
@@ -15,14 +15,14 @@ class ResourceService:
                 raise ResourceNotFoundError(resource_id)
             return resource
 
-    async def create(
-        self, current_user: User, name: str, capacity: int, is_active: bool = True
-    ) -> Resource:
+    async def create(self, current_user: User, data: CreateResourceData) -> Resource:
         if current_user.role != UserRole.ADMIN:
             raise ForbiddenError("Создавать переговорные может только администратор")
 
         async with self.unit_of_work.begin():
-            return await self.unit_of_work.resources.create(name, capacity, is_active)
+            return await self.unit_of_work.resources.create(
+                data.name, data.capacity, data.is_active
+            )
 
     async def list(
         self, limit: int = 20, offset: int = 0, is_active: bool | None = None
@@ -32,6 +32,8 @@ class ResourceService:
         limit = min(limit, 100)
 
         async with self.unit_of_work.begin():
-            data = await self.unit_of_work.resources.list(limit, offset, is_active)
             total = await self.unit_of_work.resources.count(is_active)
+            data = []
+            if offset < total:
+                data = await self.unit_of_work.resources.list(limit, offset, is_active)
             return ResourcePage(data=data, total=total, limit=limit, offset=offset)

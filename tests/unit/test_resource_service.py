@@ -7,7 +7,7 @@ import pytest
 
 from app.core.exceptions import DataValidationError, ErrorType
 from app.services.exceptions import ForbiddenError, ResourceNotFoundError
-from app.services.models import Resource, User, UserRole
+from app.services.models import CreateResourceData, Resource, User, UserRole
 from app.services.ports import ResourceRepositoryPort, UserRepositoryPort
 from app.services.resource import ResourceService
 
@@ -74,7 +74,7 @@ async def test_admin_can_create_resource(
     resource = replace(resource, is_active=is_active)
     unit_of_work.resources.create.return_value = resource
 
-    result = await service.create(admin, "Room", 10, is_active)
+    result = await service.create(admin, CreateResourceData("Room", 10, is_active))
 
     assert result is resource
     unit_of_work.resources.create.assert_awaited_once_with("Room", 10, is_active)
@@ -84,7 +84,7 @@ async def test_admin_can_create_resource(
 
 async def test_employee_cannot_create_resource(service, unit_of_work, employee):
     with pytest.raises(ForbiddenError) as error:
-        await service.create(employee, "Room", 10)
+        await service.create(employee, CreateResourceData("Room", 10))
 
     assert error.value.error_type == ErrorType.FORBIDDEN
     assert error.value.code == "FORBIDDEN"
@@ -97,7 +97,7 @@ async def test_create_rolls_back_if_repository_fails(service, unit_of_work, admi
     unit_of_work.resources.create.side_effect = RuntimeError("write failed")
 
     with pytest.raises(RuntimeError, match="write failed"):
-        await service.create(admin, "Room", 10)
+        await service.create(admin, CreateResourceData("Room", 10))
 
     assert unit_of_work.commits == 0
     assert unit_of_work.rollbacks == 1
@@ -139,14 +139,14 @@ async def test_list_filters_and_counts_resources(
     unit_of_work.resources.count.assert_awaited_once_with(is_active)
 
 
-async def test_list_caps_limit(service, unit_of_work):
-    unit_of_work.resources.list.return_value = []
-    unit_of_work.resources.count.return_value = 0
+async def test_list_caps_limit(service, unit_of_work, resource):
+    unit_of_work.resources.list.return_value = [resource]
+    unit_of_work.resources.count.return_value = 1
 
     page = await service.list(limit=500)
 
     assert page.limit == 100
-    assert page.data == []
+    assert page.data == [resource]
     assert not page.has_more
     unit_of_work.resources.list.assert_awaited_once_with(100, 0, None)
 
@@ -181,4 +181,16 @@ async def test_list_default_pagination_and_empty_page(service, unit_of_work):
     assert page.limit == 20
     assert page.offset == 0
     assert not page.has_more
-    unit_of_work.resources.list.assert_awaited_once_with(20, 0, None)
+    unit_of_work.resources.list.assert_not_awaited()
+
+
+async def test_list_offset_beyond_total_returns_empty_page(service, unit_of_work):
+    unit_of_work.resources.count.return_value = 5
+
+    page = await service.list(offset=10**30)
+
+    assert page.data == []
+    assert page.total == 5
+    assert page.offset == 10**30
+    assert not page.has_more
+    unit_of_work.resources.list.assert_not_awaited()

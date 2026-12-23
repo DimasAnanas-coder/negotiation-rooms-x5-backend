@@ -6,7 +6,7 @@ from app.core.config import settings
 from app.core.logger import configure_logging
 from app.infrastructure.database import engine
 from app.presentation.error_handlers import register_error_handlers
-from app.presentation.routers import auth, health
+from app.presentation.routers import auth, health, resource
 
 configure_logging()
 
@@ -29,3 +29,4 @@ app = FastAPI(
 register_error_handlers(app)
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(health.router, prefix="/api/v1")
+app.include_router(resource.router, prefix="/api/v1")

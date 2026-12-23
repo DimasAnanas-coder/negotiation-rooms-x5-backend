@@ -13,6 +13,13 @@ class Resource:
 
 
 @dataclass(frozen=True)
+class CreateResourceData:
+    name: str
+    capacity: int
+    is_active: bool = True
+
+
+@dataclass(frozen=True)
 class ResourcePage:
     data: Sequence[Resource]
     total: int
