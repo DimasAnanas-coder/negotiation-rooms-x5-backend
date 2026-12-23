@@ -1,10 +1,12 @@
+from collections.abc import Sequence
+
 from app.services.exceptions import (
     InvalidPaginationLimitError,
     InvalidPaginationOffsetError,
     ResourceCreationForbiddenError,
     ResourceNotFoundError,
 )
-from app.services.models import CreateResourceData, Resource, ResourcePage, User, UserRole
+from app.services.models import CreateResourceData, Page, Resource, User, UserRole
 from app.services.ports import UnitOfWorkPort
 
 
@@ -30,7 +32,7 @@ class ResourceService:
 
     async def list(
         self, limit: int = 20, offset: int = 0, is_active: bool | None = None
-    ) -> ResourcePage:
+    ) -> Page[Resource]:
         if limit < 1:
             raise InvalidPaginationLimitError()
         if offset < 0:
@@ -39,7 +41,7 @@ class ResourceService:
 
         async with self.unit_of_work.begin():
             total = await self.unit_of_work.resources.count(is_active)
-            data = []
+            data: Sequence[Resource] = []
             if offset < total:
                 data = await self.unit_of_work.resources.list(limit, offset, is_active)
-            return ResourcePage(data=data, total=total, limit=limit, offset=offset)
+            return Page(data=data, total=total, limit=limit, offset=offset)

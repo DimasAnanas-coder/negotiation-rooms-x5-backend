@@ -4,7 +4,7 @@ from app.presentation.schemas.resource import (
     ResourceListResponse,
     ResourceResponse,
 )
-from app.services.models import CreateResourceData, Resource, ResourcePage
+from app.services.models import CreateResourceData, Page, Resource
 
 
 def to_service(request: CreateResourceRequest) -> CreateResourceData:
@@ -23,7 +23,7 @@ def to_response(resource: Resource) -> ResourceResponse:
     )
 
 
-def to_list_response(page: ResourcePage) -> ResourceListResponse:
+def to_list_response(page: Page[Resource]) -> ResourceListResponse:
     return ResourceListResponse(
         data=[to_response(resource) for resource in page.data],
         pagination=Pagination(

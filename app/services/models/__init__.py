@@ -6,7 +6,8 @@ from .booking import (
     CreateBookingData,
 )
 from .idempotency import BookingIdempotency
-from .resource import CreateResourceData, Resource, ResourcePage
+from .pagination import Page
+from .resource import CreateResourceData, Resource
 from .user import CreateUserData, User, UserRole
 
 __all__ = [
@@ -18,8 +19,8 @@ __all__ = [
     "CreateBookingData",
     "CreateResourceData",
     "CreateUserData",
+    "Page",
     "Resource",
-    "ResourcePage",
     "User",
     "UserRole",
 ]
