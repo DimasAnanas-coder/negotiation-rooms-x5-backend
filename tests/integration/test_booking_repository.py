@@ -11,9 +11,12 @@ from app.infrastructure.database import session_factory
 from app.infrastructure.models import Booking as BookingORM
 from app.infrastructure.models import User as UserORM
 from app.infrastructure.repositories.booking import BookingRepository
-from app.infrastructure.repositories.exceptions import RepositoryError
 from app.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
-from app.services.exceptions import SlotTakenError
+from app.services.exceptions import (
+    BookingPersistenceError,
+    RepositoryError,
+    SlotTakenError,
+)
 from app.services.models import (
     Booking,
     BookingFilters,
@@ -240,8 +243,9 @@ async def test_unrelated_integrity_error_is_mapped_to_repository_error(booking_f
     _, resource_ids = booking_factory
     data = CreateBookingData(resource_ids[0], START, END)
 
-    with pytest.raises(RepositoryError) as error:
+    with pytest.raises(BookingPersistenceError) as error:
         await create_booking(-1, data)
+    assert isinstance(error.value, RepositoryError)
     assert error.value.error_type is ErrorType.INTERNAL_ERROR
     assert error.value.code == "INTERNAL_ERROR"
 

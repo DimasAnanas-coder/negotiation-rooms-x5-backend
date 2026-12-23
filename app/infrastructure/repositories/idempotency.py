@@ -3,10 +3,9 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ErrorType
 from app.infrastructure.mappers.idempotency import to_service, to_snapshot
 from app.infrastructure.models import BookingIdempotency as BookingIdempotencyORM
-from app.infrastructure.repositories.exceptions import RepositoryError
+from app.services.exceptions import IdempotencyPersistenceError
 from app.services.models import Booking, BookingIdempotency
 
 
@@ -32,9 +31,5 @@ class BookingIdempotencyRepository:
         try:
             await self.session.flush()
         except IntegrityError as error:
-            raise RepositoryError(
-                ErrorType.INTERNAL_ERROR,
-                "INTERNAL_ERROR",
-                "Не удалось сохранить результат идемпотентного запроса",
-            ) from error
+            raise IdempotencyPersistenceError() from error
         return to_service(record)

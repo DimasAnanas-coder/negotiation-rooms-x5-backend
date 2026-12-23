@@ -4,7 +4,15 @@ from fastapi.testclient import TestClient
 
 from app.core.exceptions import ErrorType
 from app.presentation.error_handlers import register_error_handlers
-from app.services.exceptions import ServiceError
+from app.services.exceptions import (
+    BookingPersistenceError,
+    BookingTimezoneRequiredError,
+    IdempotencyPersistenceError,
+    InvalidPaginationLimitError,
+    InvalidPaginationOffsetError,
+    ResourceCreationForbiddenError,
+    ServiceError,
+)
 
 
 @pytest.mark.parametrize(
@@ -42,4 +50,33 @@ def test_error_type_determines_status_and_preserves_error_payload(
     assert error["code"] == code
     assert error["message"] == message
     assert error["details"] == []
+    assert error["request_id"]
+
+
+@pytest.mark.parametrize(
+    "exception,status_code",
+    [
+        (BookingPersistenceError(), 500),
+        (IdempotencyPersistenceError(), 500),
+        (ResourceCreationForbiddenError(), 403),
+        (InvalidPaginationLimitError(), 422),
+        (InvalidPaginationOffsetError(), 422),
+        (BookingTimezoneRequiredError("starts_at"), 422),
+    ],
+)
+def test_concrete_application_errors_are_mapped(exception, status_code):
+    app = FastAPI()
+    register_error_handlers(app)
+
+    @app.get("/error")
+    async def fail():
+        raise exception
+
+    with TestClient(app) as client:
+        response = client.get("/error")
+
+    assert response.status_code == status_code
+    error = response.json()["error"]
+    assert error["code"] == exception.code
+    assert error["message"] == exception.message
     assert error["request_id"]

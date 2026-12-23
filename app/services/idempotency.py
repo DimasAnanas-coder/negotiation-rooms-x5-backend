@@ -2,14 +2,18 @@ import hashlib
 import json
 from datetime import timezone
 
-from app.core.exceptions import DataValidationError
-from app.services.exceptions import IdempotencyMismatchError
+from app.services.exceptions import (
+    BookingTimezoneRequiredError,
+    IdempotencyMismatchError,
+)
 from app.services.models import Booking, BookingIdempotency, CreateBookingData
 
 
 def booking_request_hash(data: CreateBookingData) -> str:
-    if data.starts_at.utcoffset() is None or data.ends_at.utcoffset() is None:
-        raise DataValidationError()
+    if data.starts_at.utcoffset() is None:
+        raise BookingTimezoneRequiredError("starts_at")
+    if data.ends_at.utcoffset() is None:
+        raise BookingTimezoneRequiredError("ends_at")
 
     payload = {
         "resource_id": data.resource_id,

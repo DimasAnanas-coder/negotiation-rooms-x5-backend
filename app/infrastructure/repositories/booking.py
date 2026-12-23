@@ -5,11 +5,10 @@ from sqlalchemy import ColumnElement, exists, func, literal_column, select, upda
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ApplicationError, ErrorType
+from app.core.exceptions import ApplicationError
 from app.infrastructure.mappers.booking import to_service
 from app.infrastructure.models import Booking as BookingORM
-from app.infrastructure.repositories.exceptions import RepositoryError
-from app.services.exceptions import SlotTakenError
+from app.services.exceptions import BookingPersistenceError, SlotTakenError
 from app.services.models import (
     Booking,
     BookingFilters,
@@ -63,9 +62,7 @@ def _map_integrity_error(error: IntegrityError) -> ApplicationError:
         and constraint_name == "ex_bookings_resource_time"
     ):
         return SlotTakenError()
-    return RepositoryError(
-        ErrorType.INTERNAL_ERROR, "INTERNAL_ERROR", "Не удалось сохранить бронирование"
-    )
+    return BookingPersistenceError()
 
 
 class BookingRepository:

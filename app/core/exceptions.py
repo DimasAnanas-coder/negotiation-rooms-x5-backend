@@ -21,11 +21,11 @@ class ApplicationError(Exception):
 
 
 class DataValidationError(ApplicationError):
-    def __init__(self):
+    def __init__(self, message: str = "Некорректные данные запроса"):
         super().__init__(
             ErrorType.VALIDATION_ERROR,
             "VALIDATION_ERROR",
-            "Некорректные данные запроса",
+            message,
         )
 
 

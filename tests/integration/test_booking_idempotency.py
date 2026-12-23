@@ -11,9 +11,12 @@ from app.core.exceptions import ErrorType
 from app.infrastructure.database import session_factory
 from app.infrastructure.models import BookingIdempotency as BookingIdempotencyORM
 from app.infrastructure.models import User as UserORM
-from app.infrastructure.repositories.exceptions import RepositoryError
 from app.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
-from app.services.exceptions import IdempotencyMismatchError
+from app.services.exceptions import (
+    IdempotencyMismatchError,
+    IdempotencyPersistenceError,
+    RepositoryError,
+)
 from app.services.idempotency import booking_request_hash, replay_booking
 from app.services.models import Booking, BookingStatus, CreateBookingData
 
@@ -179,7 +182,7 @@ async def test_database_duplicate_key_rolls_back_second_booking(booking_factory)
     original = await create_once(user_id, key, first_data)
     second_data = replace(first_data, resource_id=resource_ids[1])
 
-    with pytest.raises(RepositoryError):
+    with pytest.raises(IdempotencyPersistenceError) as error:
         async with session_factory() as session:
             unit_of_work = SqlAlchemyUnitOfWork(session)
             async with unit_of_work.begin():
@@ -187,6 +190,9 @@ async def test_database_duplicate_key_rolls_back_second_booking(booking_factory)
                 await unit_of_work.idempotency.save(
                     key, booking_request_hash(second_data), second
                 )
+    assert isinstance(error.value, RepositoryError)
+    assert error.value.error_type is ErrorType.INTERNAL_ERROR
+    assert error.value.code == "INTERNAL_ERROR"
 
     async with session_factory() as session:
         unit_of_work = SqlAlchemyUnitOfWork(session)

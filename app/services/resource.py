@@ -1,5 +1,9 @@
-from app.core.exceptions import DataValidationError
-from app.services.exceptions import ForbiddenError, ResourceNotFoundError
+from app.services.exceptions import (
+    InvalidPaginationLimitError,
+    InvalidPaginationOffsetError,
+    ResourceCreationForbiddenError,
+    ResourceNotFoundError,
+)
 from app.services.models import CreateResourceData, Resource, ResourcePage, User, UserRole
 from app.services.ports import UnitOfWorkPort
 
@@ -17,7 +21,7 @@ class ResourceService:
 
     async def create(self, current_user: User, data: CreateResourceData) -> Resource:
         if current_user.role != UserRole.ADMIN:
-            raise ForbiddenError("Создавать переговорные может только администратор")
+            raise ResourceCreationForbiddenError()
 
         async with self.unit_of_work.begin():
             return await self.unit_of_work.resources.create(
@@ -27,8 +31,10 @@ class ResourceService:
     async def list(
         self, limit: int = 20, offset: int = 0, is_active: bool | None = None
     ) -> ResourcePage:
-        if limit < 1 or offset < 0:
-            raise DataValidationError()
+        if limit < 1:
+            raise InvalidPaginationLimitError()
+        if offset < 0:
+            raise InvalidPaginationOffsetError()
         limit = min(limit, 100)
 
         async with self.unit_of_work.begin():

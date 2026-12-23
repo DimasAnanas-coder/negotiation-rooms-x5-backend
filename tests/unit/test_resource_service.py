@@ -6,7 +6,13 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.core.exceptions import DataValidationError, ErrorType
-from app.services.exceptions import ForbiddenError, ResourceNotFoundError
+from app.services.exceptions import (
+    ForbiddenError,
+    InvalidPaginationLimitError,
+    InvalidPaginationOffsetError,
+    ResourceCreationForbiddenError,
+    ResourceNotFoundError,
+)
 from app.services.models import CreateResourceData, Resource, User, UserRole
 from app.services.ports import (
     BookingIdempotencyRepositoryPort,
@@ -90,9 +96,10 @@ async def test_admin_can_create_resource(
 
 
 async def test_employee_cannot_create_resource(service, unit_of_work, employee):
-    with pytest.raises(ForbiddenError) as error:
+    with pytest.raises(ResourceCreationForbiddenError) as error:
         await service.create(employee, CreateResourceData("Room", 10))
 
+    assert isinstance(error.value, ForbiddenError)
     assert error.value.error_type == ErrorType.FORBIDDEN
     assert error.value.code == "FORBIDDEN"
     unit_of_work.resources.create.assert_not_awaited()
@@ -158,11 +165,18 @@ async def test_list_caps_limit(service, unit_of_work, resource):
     unit_of_work.resources.list.assert_awaited_once_with(100, 0, None)
 
 
-@pytest.mark.parametrize("limit,offset", [(0, 0), (1, -1)])
-async def test_list_rejects_invalid_pagination(service, unit_of_work, limit, offset):
-    with pytest.raises(DataValidationError):
+@pytest.mark.parametrize(
+    "limit,offset,exception_type",
+    [(0, 0, InvalidPaginationLimitError), (1, -1, InvalidPaginationOffsetError)],
+)
+async def test_list_rejects_invalid_pagination(
+    service, unit_of_work, limit, offset, exception_type
+):
+    with pytest.raises(exception_type) as error:
         await service.list(limit, offset)
 
+    assert isinstance(error.value, DataValidationError)
+    assert error.value.code == "VALIDATION_ERROR"
     unit_of_work.resources.list.assert_not_awaited()
     unit_of_work.resources.count.assert_not_awaited()
 

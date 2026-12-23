@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.core.exceptions import DataValidationError
+from app.services.exceptions import BookingTimezoneRequiredError
 from app.services.idempotency import booking_request_hash
 from app.services.models import CreateBookingData
 
@@ -44,6 +45,10 @@ def test_hash_changes_if_request_data_changes(data, field):
     )
 
 
-def test_hash_rejects_naive_datetime(data):
-    with pytest.raises(DataValidationError):
-        booking_request_hash(replace(data, starts_at=data.starts_at.replace(tzinfo=None)))
+@pytest.mark.parametrize("field", ["starts_at", "ends_at"])
+def test_hash_rejects_naive_datetime(data, field):
+    naive = getattr(data, field).replace(tzinfo=None)
+    with pytest.raises(BookingTimezoneRequiredError) as error:
+        booking_request_hash(replace(data, **{field: naive}))
+    assert isinstance(error.value, DataValidationError)
+    assert error.value.field == field
