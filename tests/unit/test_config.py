@@ -7,7 +7,17 @@ from app.core.config import Settings
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    for key in ("APP_NAME", "APP_VERSION", "DEBUG"):
+    for key in (
+        "APP_NAME",
+        "APP_VERSION",
+        "DEBUG",
+        "CALENDAR_BASE_URL",
+        "CALENDAR_CONNECT_TIMEOUT",
+        "CALENDAR_READ_TIMEOUT",
+        "CALENDAR_MAX_ATTEMPTS",
+        "CALENDAR_RETRY_BASE_DELAY",
+        "CALENDAR_RETRY_JITTER",
+    ):
         monkeypatch.delenv(key, raising=False)
         monkeypatch.delenv(key.lower(), raising=False)
 
@@ -39,3 +49,17 @@ def test_invalid_debug_is_rejected(monkeypatch):
     monkeypatch.setenv("DEBUG", "invalid")
     with pytest.raises(ValidationError):
         Settings()
+
+
+def test_calendar_settings_from_environment(monkeypatch):
+    monkeypatch.setenv("CALENDAR_BASE_URL", "http://calendar:9000")
+    monkeypatch.setenv("CALENDAR_CONNECT_TIMEOUT", "0.5")
+    monkeypatch.setenv("CALENDAR_READ_TIMEOUT", "4")
+    monkeypatch.setenv("CALENDAR_MAX_ATTEMPTS", "2")
+
+    settings = Settings()
+
+    assert settings.calendar_base_url == "http://calendar:9000"
+    assert settings.calendar_connect_timeout == 0.5
+    assert settings.calendar_read_timeout == 4
+    assert settings.calendar_max_attempts == 2

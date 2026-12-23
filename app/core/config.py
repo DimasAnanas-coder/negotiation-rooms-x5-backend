@@ -18,5 +18,12 @@ class Settings(BaseSettings):
     jwt_secret_key: SecretStr = SecretStr("")
     jwt_access_token_expire_minutes: int = Field(default=30, gt=0)
 
+    calendar_base_url: str = "http://127.0.0.1:9000"
+    calendar_connect_timeout: float = Field(default=1.0, gt=0)
+    calendar_read_timeout: float = Field(default=2.0, gt=0)
+    calendar_max_attempts: int = Field(default=3, ge=1)
+    calendar_retry_base_delay: float = Field(default=0.1, ge=0)
+    calendar_retry_jitter: float = Field(default=0.1, ge=0)
+
 
 settings = Settings()

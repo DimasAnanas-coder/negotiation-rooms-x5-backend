@@ -1,22 +1,12 @@
-from contextlib import asynccontextmanager
-
 from fastapi import FastAPI
 
 from app.core.config import settings
 from app.core.logger import configure_logging
-from app.infrastructure.database import engine
+from app.lifespan import lifespan
 from app.presentation.error_handlers import register_error_handlers
 from app.presentation.routers import auth, health, resource
 
 configure_logging()
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    try:
-        yield
-    finally:
-        await engine.dispose()
 
 
 app = FastAPI(

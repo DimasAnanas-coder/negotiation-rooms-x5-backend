@@ -5,6 +5,7 @@ from .booking import (
     BookingStatus,
     CreateBookingData,
 )
+from .calendar import CalendarDay
 from .idempotency import BookingIdempotency
 from .pagination import Page
 from .resource import CreateResourceData, Resource
@@ -16,6 +17,7 @@ __all__ = [
     "BookingIdempotency",
     "BookingSort",
     "BookingStatus",
+    "CalendarDay",
     "CreateBookingData",
     "CreateResourceData",
     "CreateUserData",
