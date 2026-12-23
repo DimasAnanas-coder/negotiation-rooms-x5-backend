@@ -390,6 +390,25 @@ async def test_owner_can_cancel_expired_pending_booking(service):
     repository.update_status.assert_awaited_once_with(booking.id, BookingStatus.CANCELLED)
 
 
+async def test_cancel_expired_pending_uses_confirmation_deadline(service, monkeypatch):
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = START
+    monkeypatch.setattr("app.services.booking.datetime", clock)
+    repository = service.unit_of_work.bookings
+
+    async def cancel_expired(cutoff):
+        assert service.unit_of_work.in_transaction
+        assert cutoff == START - timedelta(minutes=15)
+        return 3
+
+    repository.cancel_expired_pending.side_effect = cancel_expired
+
+    assert await service.cancel_expired_pending() == 3
+    service.unit_of_work.begin.assert_called_once_with()
+    repository.cancel_expired_pending.assert_awaited_once_with(START - timedelta(minutes=15))
+    service.calendar.get_day.assert_not_awaited()
+
+
 async def test_create_checks_and_saves_booking(service):
     key = uuid4()
     uow = service.unit_of_work

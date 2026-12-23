@@ -1,4 +1,5 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 import httpx
 from fastapi import FastAPI
@@ -6,6 +7,7 @@ from fastapi import FastAPI
 from app.core.config import settings
 from app.infrastructure.clients.calendar import CalendarClient
 from app.infrastructure.database import engine
+from app.tasks.booking import run_booking_expiration
 
 
 @asynccontextmanager
@@ -24,9 +26,17 @@ async def lifespan(app: FastAPI):
                 retry_jitter=settings.calendar_retry_jitter,
             )
             app.state.calendar = calendar
+            expiration_task = asyncio.create_task(
+                run_booking_expiration(calendar, settings.booking_expiration_check_interval)
+            )
             try:
                 yield
             finally:
-                await calendar.cancel_pending_requests()
+                try:
+                    expiration_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await expiration_task
+                finally:
+                    await calendar.cancel_pending_requests()
     finally:
         await engine.dispose()

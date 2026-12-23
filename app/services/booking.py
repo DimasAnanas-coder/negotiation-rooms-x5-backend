@@ -159,6 +159,11 @@ class BookingService:
             (BookingStatus.PENDING, BookingStatus.CONFIRMED),
         )
 
+    async def cancel_expired_pending(self) -> int:
+        async with self.unit_of_work.begin():
+            cutoff = datetime.now(timezone.utc) - PENDING_BOOKING_TTL
+            return await self.unit_of_work.bookings.cancel_expired_pending(cutoff)
+
     async def _change_status(
         self,
         current_user: User,

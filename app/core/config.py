@@ -25,5 +25,7 @@ class Settings(BaseSettings):
     calendar_retry_base_delay: float = Field(default=0.1, ge=0)
     calendar_retry_jitter: float = Field(default=0.1, ge=0)
 
+    booking_expiration_check_interval: float = Field(default=10.0, gt=0, allow_inf_nan=False)
+
 
 settings = Settings()

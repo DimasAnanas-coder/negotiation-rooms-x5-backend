@@ -17,6 +17,7 @@ def isolated_environment(monkeypatch, tmp_path):
         "CALENDAR_MAX_ATTEMPTS",
         "CALENDAR_RETRY_BASE_DELAY",
         "CALENDAR_RETRY_JITTER",
+        "BOOKING_EXPIRATION_CHECK_INTERVAL",
     ):
         monkeypatch.delenv(key, raising=False)
         monkeypatch.delenv(key.lower(), raising=False)
@@ -27,6 +28,7 @@ def test_default_settings():
     assert settings.app_name == "Meeting Room Booking API"
     assert settings.app_version == "1.0.0"
     assert settings.debug is False
+    assert settings.booking_expiration_check_interval == 10.0
 
 
 def test_settings_from_dotenv(tmp_path):
@@ -63,3 +65,15 @@ def test_calendar_settings_from_environment(monkeypatch):
     assert settings.calendar_connect_timeout == 0.5
     assert settings.calendar_read_timeout == 4
     assert settings.calendar_max_attempts == 2
+
+
+def test_booking_expiration_interval_from_environment(monkeypatch):
+    monkeypatch.setenv("BOOKING_EXPIRATION_CHECK_INTERVAL", "2.5")
+    assert Settings().booking_expiration_check_interval == 2.5
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "inf", "nan"])
+def test_invalid_booking_expiration_interval_is_rejected(monkeypatch, value):
+    monkeypatch.setenv("BOOKING_EXPIRATION_CHECK_INTERVAL", value)
+    with pytest.raises(ValidationError):
+        Settings()
