@@ -12,9 +12,11 @@ from app.services.exceptions import (
     AuthenticationRequiredError,
     BookingAccessForbiddenError,
     BookingCommentTooLongError,
+    BookingConfirmationExpiredError,
     BookingDurationTooLongError,
     BookingDurationTooShortError,
     BookingEndBeforeStartError,
+    BookingInvalidStateError,
     BookingLimitReachedError,
     BookingNotFoundError,
     BookingResourceIdError,
@@ -236,6 +238,156 @@ async def test_list_rejects_invalid_parameters(
     assert error.value.details[0].field == field
     service.unit_of_work.begin.assert_not_called()
     service.unit_of_work.bookings.count.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "action,status,target_status",
+    [
+        ("confirm", BookingStatus.PENDING, BookingStatus.CONFIRMED),
+        ("cancel", BookingStatus.PENDING, BookingStatus.CANCELLED),
+        ("cancel", BookingStatus.CONFIRMED, BookingStatus.CANCELLED),
+    ],
+)
+async def test_valid_status_transition(service, action, status, target_status):
+    uow = service.unit_of_work
+    booking = replace(BOOKING, status=status, created_at=datetime.now(timezone.utc))
+    expected = replace(booking, status=target_status)
+
+    async def get_locked(booking_id):
+        assert uow.in_transaction
+        assert booking_id == booking.id
+        return booking
+
+    async def update_status(booking_id, status):
+        assert uow.in_transaction
+        assert booking_id == booking.id
+        assert status is target_status
+        uow.bookings.get_by_id_for_update.assert_awaited_once_with(booking.id)
+        return expected
+
+    uow.bookings.get_by_id_for_update.side_effect = get_locked
+    uow.bookings.update_status.side_effect = update_status
+
+    assert await getattr(service, action)(USER, booking.id) == expected
+    uow.begin.assert_called_once_with()
+    uow.bookings.update_status.assert_awaited_once_with(booking.id, target_status)
+    uow.bookings.get_by_id.assert_not_awaited()
+    uow.idempotency.get.assert_not_awaited()
+    uow.idempotency.save.assert_not_awaited()
+    service.calendar.get_day.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "action,status",
+    [
+        ("confirm", BookingStatus.CONFIRMED),
+        ("confirm", BookingStatus.CANCELLED),
+        ("cancel", BookingStatus.CANCELLED),
+    ],
+)
+async def test_invalid_status_transition(service, action, status):
+    repository = service.unit_of_work.bookings
+    repository.get_by_id_for_update.return_value = replace(BOOKING, status=status)
+
+    with pytest.raises(BookingInvalidStateError) as error:
+        await getattr(service, action)(USER, BOOKING.id)
+
+    assert error.value.error_type is ErrorType.CONFLICT
+    assert error.value.code == "INVALID_STATE"
+    repository.update_status.assert_not_awaited()
+
+
+@pytest.mark.parametrize("action", ["confirm", "cancel"])
+async def test_change_status_missing_booking(service, action):
+    repository = service.unit_of_work.bookings
+    repository.get_by_id_for_update.return_value = None
+
+    with pytest.raises(BookingNotFoundError):
+        await getattr(service, action)(USER, BOOKING.id)
+
+    repository.update_status.assert_not_awaited()
+
+
+@pytest.mark.parametrize("action", ["confirm", "cancel"])
+@pytest.mark.parametrize("booking_id", [0, -1, 2**63])
+async def test_change_status_out_of_range_id(service, action, booking_id):
+    with pytest.raises(BookingNotFoundError):
+        await getattr(service, action)(USER, booking_id)
+    service.unit_of_work.bookings.get_by_id_for_update.assert_not_awaited()
+    service.unit_of_work.bookings.update_status.assert_not_awaited()
+
+
+@pytest.mark.parametrize("action", ["confirm", "cancel"])
+@pytest.mark.parametrize("role", [UserRole.EMPLOYEE, UserRole.ADMIN])
+async def test_change_status_foreign_booking(service, action, role):
+    repository = service.unit_of_work.bookings
+    repository.get_by_id_for_update.return_value = BOOKING
+    other_user = replace(USER, id=USER.id + 1, role=role)
+
+    with pytest.raises(BookingAccessForbiddenError):
+        await getattr(service, action)(other_user, BOOKING.id)
+
+    repository.update_status.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "elapsed,expired",
+    [
+        (timedelta(minutes=15) - timedelta(microseconds=1), False),
+        (timedelta(minutes=15), True),
+        (timedelta(minutes=16), True),
+    ],
+)
+async def test_confirmation_deadline(service, monkeypatch, elapsed, expired):
+    now = START - timedelta(days=1)
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = now
+    monkeypatch.setattr("app.services.booking.datetime", clock)
+    repository = service.unit_of_work.bookings
+    booking = replace(BOOKING, created_at=now - elapsed)
+    repository.get_by_id_for_update.return_value = booking
+    confirmed = replace(booking, status=BookingStatus.CONFIRMED)
+    repository.update_status.return_value = confirmed
+
+    if expired:
+        with pytest.raises(BookingConfirmationExpiredError) as error:
+            await service.confirm(USER, booking.id)
+        assert error.value.error_type is ErrorType.CONFLICT
+        assert error.value.code == "INVALID_STATE"
+        repository.update_status.assert_not_awaited()
+    else:
+        assert await service.confirm(USER, booking.id) == confirmed
+        repository.update_status.assert_awaited_once_with(booking.id, BookingStatus.CONFIRMED)
+
+
+async def test_confirmation_expires_while_waiting_for_lock(service, monkeypatch):
+    deadline = START - timedelta(days=1)
+    booking = replace(BOOKING, created_at=deadline - timedelta(minutes=15))
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = deadline - timedelta(microseconds=1)
+    monkeypatch.setattr("app.services.booking.datetime", clock)
+    repository = service.unit_of_work.bookings
+
+    async def get_locked(booking_id):
+        clock.now.return_value = deadline
+        return booking
+
+    repository.get_by_id_for_update.side_effect = get_locked
+
+    with pytest.raises(BookingConfirmationExpiredError):
+        await service.confirm(USER, booking.id)
+    repository.update_status.assert_not_awaited()
+
+
+async def test_owner_can_cancel_expired_pending_booking(service):
+    booking = replace(BOOKING, created_at=datetime.now(timezone.utc) - timedelta(minutes=16))
+    repository = service.unit_of_work.bookings
+    repository.get_by_id_for_update.return_value = booking
+    cancelled = replace(booking, status=BookingStatus.CANCELLED)
+    repository.update_status.return_value = cancelled
+
+    assert await service.cancel(USER, booking.id) == cancelled
+    repository.update_status.assert_awaited_once_with(booking.id, BookingStatus.CANCELLED)
 
 
 async def test_create_checks_and_saves_booking(service):

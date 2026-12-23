@@ -1,6 +1,6 @@
 import asyncio
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -15,6 +15,8 @@ from app.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 from app.services.booking import BookingService
 from app.services.exceptions import (
     BookingAccessForbiddenError,
+    BookingConfirmationExpiredError,
+    BookingInvalidStateError,
     BookingLimitReachedError,
     BookingNotFoundError,
     IdempotencyMismatchError,
@@ -164,6 +166,110 @@ async def test_persist_and_replay_original_response(booking_factory):
         await create(user_id, replace(data, resource_id=resources[1]), key)
     with pytest.raises(SlotTakenError):
         await create(user_id, data, uuid4())
+
+
+async def test_confirm_cancel_and_book_same_slot_again(booking_factory):
+    make_booking, resources = booking_factory
+    user_id = make_booking().user_id
+    user = User(user_id, "test", "unused", UserRole.EMPLOYEE)
+    data = CreateBookingData(resources[0], START, END)
+    key = uuid4()
+    original = await create(user_id, data, key)
+    calendar = AsyncMock(spec=CalendarPort)
+
+    async with session_factory() as session:
+        service = BookingService(SqlAlchemyUnitOfWork(session), calendar)
+        confirmed = await service.confirm(user, original.id)
+        assert confirmed == replace(original, status=BookingStatus.CONFIRMED)
+        assert await service.get_by_id(user, original.id) == confirmed
+        with pytest.raises(BookingInvalidStateError):
+            await service.confirm(user, original.id)
+
+        cancelled = await service.cancel(user, original.id)
+        assert cancelled == replace(original, status=BookingStatus.CANCELLED)
+        assert await service.get_by_id(user, original.id) == cancelled
+        with pytest.raises(BookingInvalidStateError):
+            await service.cancel(user, original.id)
+        with pytest.raises(BookingInvalidStateError):
+            await service.confirm(user, original.id)
+
+        assert await service.create(user, data, key) == original
+        calendar.get_day.assert_not_awaited()
+
+    new_booking = await create(user_id, data, uuid4())
+    assert new_booking.id != original.id
+    assert new_booking.status is BookingStatus.PENDING
+
+
+async def test_expired_pending_booking_cannot_be_confirmed(booking_factory):
+    make_booking, _ = booking_factory
+    created_at = datetime.now(timezone.utc) - timedelta(minutes=16)
+    async with session_factory.begin() as session:
+        booking = make_booking(created_at=created_at)
+        session.add(booking)
+        await session.flush()
+        booking_id, user_id = booking.id, booking.user_id
+
+    user = User(user_id, "test", "unused", UserRole.EMPLOYEE)
+    calendar = AsyncMock(spec=CalendarPort)
+    async with session_factory() as session:
+        service = BookingService(SqlAlchemyUnitOfWork(session), calendar)
+        with pytest.raises(BookingConfirmationExpiredError):
+            await service.confirm(user, booking_id)
+        assert (await service.get_by_id(user, booking_id)).status is BookingStatus.PENDING
+        assert (await service.cancel(user, booking_id)).status is BookingStatus.CANCELLED
+        calendar.get_day.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "actions,final_status",
+    [
+        (("confirm", "confirm"), BookingStatus.CONFIRMED),
+        (("cancel", "cancel"), BookingStatus.CANCELLED),
+        (("confirm", "cancel"), BookingStatus.CANCELLED),
+    ],
+)
+async def test_concurrent_status_transitions(booking_factory, actions, final_status):
+    make_booking, resources = booking_factory
+    user_id = make_booking().user_id
+    user = User(user_id, "test", "unused", UserRole.EMPLOYEE)
+    data = CreateBookingData(resources[0], START, END)
+    original = await create(user_id, data, uuid4())
+    barrier = asyncio.Barrier(2)
+    calendar = AsyncMock(spec=CalendarPort)
+
+    async def attempt(action):
+        async with session_factory() as session:
+            uow = SqlAlchemyUnitOfWork(session)
+            get_by_id_for_update = uow.bookings.get_by_id_for_update
+
+            async def get_locked(booking_id):
+                await barrier.wait()
+                return await get_by_id_for_update(booking_id)
+
+            uow.bookings.get_by_id_for_update = get_locked
+            service = BookingService(uow, calendar)
+            return await getattr(service, action)(user, original.id)
+
+    results = await asyncio.wait_for(
+        asyncio.gather(*(attempt(action) for action in actions), return_exceptions=True),
+        timeout=10,
+    )
+    if actions[0] == actions[1]:
+        assert sum(isinstance(result, Booking) for result in results) == 1
+        assert sum(isinstance(result, BookingInvalidStateError) for result in results) == 1
+    else:
+        confirmed, cancelled = results
+        assert isinstance(cancelled, Booking)
+        assert cancelled.status is BookingStatus.CANCELLED
+        assert isinstance(confirmed, (Booking, BookingInvalidStateError))
+        if isinstance(confirmed, Booking):
+            assert confirmed.status is BookingStatus.CONFIRMED
+
+    async with session_factory() as session:
+        service = BookingService(SqlAlchemyUnitOfWork(session), calendar)
+        assert (await service.get_by_id(user, original.id)).status is final_status
+    calendar.get_day.assert_not_awaited()
 
 
 async def test_concurrent_same_key_creates_one_booking(booking_factory):

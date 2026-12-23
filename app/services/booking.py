@@ -7,9 +7,11 @@ from app.services.exceptions import (
     AuthenticationRequiredError,
     BookingAccessForbiddenError,
     BookingCommentTooLongError,
+    BookingConfirmationExpiredError,
     BookingDurationTooLongError,
     BookingDurationTooShortError,
     BookingEndBeforeStartError,
+    BookingInvalidStateError,
     BookingLimitReachedError,
     BookingNotFoundError,
     BookingResourceIdError,
@@ -28,6 +30,7 @@ from app.services.models import (
     Booking,
     BookingFilters,
     BookingSort,
+    BookingStatus,
     CreateBookingData,
     Page,
     User,
@@ -38,6 +41,7 @@ MOSCOW_TZ = timezone(timedelta(hours=3), "MSK")
 MIN_DURATION = timedelta(minutes=15)
 MAX_DURATION = timedelta(hours=8)
 MAX_ACTIVE_BOOKINGS = 5
+PENDING_BOOKING_TTL = timedelta(minutes=15)
 
 
 class BookingService:
@@ -108,11 +112,7 @@ class BookingService:
 
         async with self.unit_of_work.begin():
             booking = await self.unit_of_work.bookings.get_by_id(booking_id)
-            if booking is None:
-                raise BookingNotFoundError(booking_id)
-            if booking.user_id != current_user.id:
-                raise BookingAccessForbiddenError()
-            return booking
+            return self._require_owned_booking(current_user, booking_id, booking)
 
     async def list(
         self,
@@ -145,6 +145,57 @@ class BookingService:
                     current_user.id, limit, offset, filters, sort
                 )
             return Page(data=data, total=total, limit=limit, offset=offset)
+
+    async def confirm(self, current_user: User, booking_id: int) -> Booking:
+        return await self._change_status(
+            current_user, booking_id, BookingStatus.CONFIRMED, (BookingStatus.PENDING,)
+        )
+
+    async def cancel(self, current_user: User, booking_id: int) -> Booking:
+        return await self._change_status(
+            current_user,
+            booking_id,
+            BookingStatus.CANCELLED,
+            (BookingStatus.PENDING, BookingStatus.CONFIRMED),
+        )
+
+    async def _change_status(
+        self,
+        current_user: User,
+        booking_id: int,
+        target_status: BookingStatus,
+        allowed_statuses: tuple[BookingStatus, ...],
+    ) -> Booking:
+        if not 1 <= booking_id <= 2**63 - 1:
+            raise BookingNotFoundError(booking_id)
+
+        async with self.unit_of_work.begin():
+            # Блокируем бронь до проверки статуса, чтобы параллельные запросы не перезаписали его.
+            booking = await self.unit_of_work.bookings.get_by_id_for_update(booking_id)
+            booking = self._require_owned_booking(current_user, booking_id, booking)
+
+            if booking.status not in allowed_statuses:
+                raise BookingInvalidStateError(booking.status, target_status)
+            if (
+                target_status is BookingStatus.CONFIRMED
+                and booking.created_at <= datetime.now(timezone.utc) - PENDING_BOOKING_TTL
+            ):
+                raise BookingConfirmationExpiredError()
+
+            updated = await self.unit_of_work.bookings.update_status(booking_id, target_status)
+            if updated is None:
+                raise BookingNotFoundError(booking_id)
+            return updated
+
+    @staticmethod
+    def _require_owned_booking(
+        current_user: User, booking_id: int, booking: Booking | None
+    ) -> Booking:
+        if booking is None:
+            raise BookingNotFoundError(booking_id)
+        if booking.user_id != current_user.id:
+            raise BookingAccessForbiddenError()
+        return booking
 
     @staticmethod
     def _validate_data(data: CreateBookingData) -> None:

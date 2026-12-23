@@ -1,6 +1,7 @@
 from datetime import date
 
 from app.core.exceptions import DataValidationError, ErrorDetailData, ErrorType
+from app.services.models.booking import BookingStatus
 
 from .base import ForbiddenError, ServiceError
 
@@ -17,6 +18,24 @@ class BookingNotFoundError(ServiceError):
 class BookingAccessForbiddenError(ForbiddenError):
     def __init__(self):
         super().__init__("Операция доступна только владельцу брони")
+
+
+class BookingInvalidStateError(ServiceError):
+    def __init__(self, current_status: BookingStatus, target_status: BookingStatus):
+        super().__init__(
+            ErrorType.CONFLICT,
+            "INVALID_STATE",
+            f"Нельзя изменить статус брони с {current_status.value} на {target_status.value}",
+        )
+
+
+class BookingConfirmationExpiredError(ServiceError):
+    def __init__(self):
+        super().__init__(
+            ErrorType.CONFLICT,
+            "INVALID_STATE",
+            "Срок подтверждения брони истёк",
+        )
 
 
 class SlotTakenError(ServiceError):
