@@ -1,0 +1,13 @@
+# В контекст сборки входят только зависимости и файлы для запуска.
+**
+!pyproject.toml
+!alembic.ini
+!app/
+!app/**
+!migrations/
+!migrations/**
+
+**/__pycache__/
+**/*.py[cod]
+**/.env
+**/.env.*

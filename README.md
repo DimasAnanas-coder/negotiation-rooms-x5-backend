@@ -73,10 +73,36 @@ python -c 'import secrets; print(secrets.token_urlsafe(48))'
 В модулях используйте `from app.core.logger import logger` и вызовы
 `logger.debug(...)`, `logger.info(...)` и других уровней без проверки `DEBUG`.
 
-Для разового запуска в debug-режиме можно переопределить настройку:
+## Запуск через Docker Compose
+
+Создайте `.env` по примеру `.env.example` и заполните `POSTGRES_PASSWORD`
+и `JWT_SECRET_KEY` (не менее 32 байт). Затем из корня репозитория запустите:
 
 ```bash
-DEBUG=true python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+docker compose up -d --build --wait
+```
+
+Compose запускает PostgreSQL, заглушку календаря и API. Перед первым использованием
+примените миграции и создайте учебные аккаунты `alice`, `bob` и `admin`:
+
+```bash
+docker compose exec api python -m alembic upgrade head
+docker compose exec api python -m app.commands.seed_users
+```
+
+Compose проверяет готовность PostgreSQL. После запуска API отвечает по адресу
+<http://127.0.0.1:8000/api/v1/health>.
+Swagger UI доступен по адресу
+<http://127.0.0.1:8000/docs>, заглушка — по адресу <http://127.0.0.1:9000>.
+Порты на хосте можно изменить через `API_PORT`, `CALENDAR_PORT` и `POSTGRES_PORT`.
+Контейнеры общаются по адресам `postgres:5432` и `http://calendar:9000`.
+Этот Compose предназначен для локальной разработки и приёмочных тестов
+с учебными аккаунтами.
+
+Чтобы остановить сервисы с сохранением данных PostgreSQL:
+
+```bash
+docker compose down
 ```
 
 ## PostgreSQL
@@ -180,48 +206,6 @@ curl -X POST http://127.0.0.1:8000/api/v1/auth/token \
 и по умолчанию действует 30 минут. При неверных учётных данных возвращается
 `401`, при ошибках валидации запроса — `422`.
 
-## Development
-
-Установите зависимости разработки, включая production-зависимости:
-
-```bash
-python -m pip install --group dev
-```
-
-Запустите основной API с автоматической перезагрузкой при изменении кода:
-
-```bash
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-Для запуска заглушки календаря используйте отдельный терминал с активированным виртуальным окружением:
-
-```bash
-python -m uvicorn stub_calendar.main:app --host 127.0.0.1 --port 9000 --reload
-```
-
-## Production
-
-В отдельном чистом виртуальном окружении установите только production-зависимости:
-
-```bash
-python -m pip install --group prod
-```
-
-Запуск основного API без автоматической перезагрузки:
-
-```bash
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Для локальной проверки можно отдельно запустить заглушку без автоматической перезагрузки:
-
-```bash
-python -m uvicorn stub_calendar.main:app --host 127.0.0.1 --port 9000
-```
-
-Это запуск без режима автоматической перезагрузки. Полноценное production-развёртывание будет описано после настройки Docker и базы данных.
-
 ## Проверка основного API
 
 ```bash
@@ -276,6 +260,7 @@ python -m pytest tests/acceptance/test_contract.py::test_health_is_public \
 Установите dev-зависимости и выполните (серверы запускать не нужно):
 
 ```bash
+python -m pip install --group dev
 python -m pytest tests/unit -v
 ```
 
