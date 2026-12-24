@@ -19,6 +19,12 @@ from .booking import (
     NonWorkingDayError,
     SlotTakenError,
 )
+from .equipment import (
+    EquipmentAssignmentForbiddenError,
+    EquipmentCreationForbiddenError,
+    EquipmentNotFoundError,
+    InvalidEquipmentNameError,
+)
 from .repository import (
     BookingPersistenceError,
     EquipmentAlreadyAssignedError,
@@ -52,7 +58,10 @@ __all__ = [
     "BookingStartInPastError",
     "BookingTimezoneRequiredError",
     "EquipmentAlreadyAssignedError",
+    "EquipmentAssignmentForbiddenError",
+    "EquipmentCreationForbiddenError",
     "EquipmentNameConflictError",
+    "EquipmentNotFoundError",
     "EquipmentPersistenceError",
     "ForbiddenError",
     "IdempotencyMismatchError",
@@ -60,6 +69,7 @@ __all__ = [
     "InvalidAvailabilityDateError",
     "InvalidBookingSortError",
     "InvalidCredentialsError",
+    "InvalidEquipmentNameError",
     "InvalidPaginationLimitError",
     "InvalidPaginationOffsetError",
     "NonWorkingDayError",
