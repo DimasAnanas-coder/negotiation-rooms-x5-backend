@@ -1,6 +1,5 @@
-from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 
 @dataclass(frozen=True)
@@ -20,12 +19,13 @@ class CreateResourceData:
 
 
 @dataclass(frozen=True)
-class ResourcePage:
-    data: Sequence[Resource]
-    total: int
-    limit: int
-    offset: int
+class AvailabilitySlot:
+    starts_at: datetime
+    ends_at: datetime
 
-    @property
-    def has_more(self) -> bool:
-        return self.offset + len(self.data) < self.total
+
+@dataclass(frozen=True)
+class ResourceAvailability:
+    resource_id: int
+    day: date
+    slots: tuple[AvailabilitySlot, ...]

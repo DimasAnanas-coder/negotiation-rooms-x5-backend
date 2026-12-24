@@ -9,11 +9,11 @@ prod = [
     "alembic",
     "pwdlib[argon2]",
     "pyjwt",
+    "httpx",
 ]
 
 dev = [
     { include-group = "prod" },
-    "httpx",
     "pytest",
     "pytest-asyncio",
 ]

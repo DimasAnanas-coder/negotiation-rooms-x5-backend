@@ -9,7 +9,7 @@ from pydantic import SecretStr
 from app.core.config import settings
 from app.core.security import create_access_token
 from app.dependencies.auth import get_user_repository
-from app.dependencies.resource import get_unit_of_work
+from app.dependencies.unit_of_work import get_unit_of_work
 from app.main import app
 from app.services.models import Resource, User, UserRole
 from app.services.ports import ResourceRepositoryPort, UnitOfWorkPort, UserRepositoryPort
@@ -65,6 +65,7 @@ def authorization(user_id):
 @pytest.mark.parametrize("method,path", [
     ("GET", "/api/v1/resources"),
     ("GET", "/api/v1/resources/42"),
+    ("GET", "/api/v1/resources/42/availability?date=2030-01-01"),
     ("POST", "/api/v1/resources"),
 ])
 def test_resource_routes_require_authentication(client, method, path):
@@ -73,6 +74,29 @@ def test_resource_routes_require_authentication(client, method, path):
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "UNAUTHORIZED"
     assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize("query", ["", "?date=invalid", "?date=0001-01-01"])
+def test_resource_availability_requires_valid_date(client, repository, query):
+    response = client.get(
+        f"/api/v1/resources/42/availability{query}", headers=authorization(2)
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["details"][0]["field"] == "date"
+    repository.get_by_id.assert_not_awaited()
+
+
+def test_inactive_resource_availability_response(client, repository, resource):
+    repository.get_by_id.return_value = resource
+    response = client.get(
+        f"/api/v1/resources/{resource.id}/availability",
+        params={"date": "2030-01-01"},
+        headers=authorization(2),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"resource_id": resource.id, "date": "2030-01-01", "slots": []}
 
 
 def test_admin_creates_resource_with_location(client, repository, resource, user_repository):
@@ -147,7 +171,7 @@ def test_list_resources_filters_and_caps_limit(client, repository, resource):
 
     response = client.get(
         "/api/v1/resources", headers=authorization(2),
-        params={"limit": 1000, "offset": 5, "is_active": "false"},
+        params={"limit": 1000, "offset": 5, "is_active": "false", "equipment_id": 7},
     )
 
     assert response.status_code == 200
@@ -155,11 +179,21 @@ def test_list_resources_filters_and_caps_limit(client, repository, resource):
         "total": 120, "limit": 100, "offset": 5, "has_more": True,
     }
     assert response.json()["data"][0]["id"] == 42
-    repository.count.assert_awaited_once_with(False)
-    repository.list.assert_awaited_once_with(100, 5, False)
+    repository.count.assert_awaited_once_with(False, equipment_id=7)
+    repository.list.assert_awaited_once_with(100, 5, False, equipment_id=7)
 
 
-@pytest.mark.parametrize("params", [{"limit": 0}, {"offset": -1}, {"is_active": "unknown"}])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"limit": 0},
+        {"offset": -1},
+        {"is_active": "unknown"},
+        {"equipment_id": 0},
+        {"equipment_id": 2**63},
+        {"equipment_id": "projector"},
+    ],
+)
 def test_list_resources_rejects_invalid_query(client, repository, params):
     response = client.get("/api/v1/resources", headers=authorization(2), params=params)
 

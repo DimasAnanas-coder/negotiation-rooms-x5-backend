@@ -22,6 +22,16 @@ class UserRepository:
         user = await self.session.get(UserORM, user_id)
         return to_service(user) if user is not None else None
 
+    async def get_by_id_for_update(self, user_id: int) -> User | None:
+        statement = (
+            select(UserORM)
+            .where(UserORM.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        user = await self.session.scalar(statement)
+        return to_service(user) if user is not None else None
+
     async def create_many_if_absent(
         self, users: Sequence[CreateUserData]
     ) -> Sequence[User]:
