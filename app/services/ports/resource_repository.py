@@ -14,9 +14,16 @@ class ResourceRepositoryPort(Protocol):
         ...
 
     async def list(
-        self, limit: int, offset: int, is_active: bool | None = None
+        self,
+        limit: int,
+        offset: int,
+        is_active: bool | None = None,
+        *,
+        equipment_id: int | None = None,
     ) -> Sequence[Resource]:
         ...
 
-    async def count(self, is_active: bool | None = None) -> int:
+    async def count(
+        self, is_active: bool | None = None, *, equipment_id: int | None = None
+    ) -> int:
         ...

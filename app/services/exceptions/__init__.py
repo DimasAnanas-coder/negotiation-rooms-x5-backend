@@ -23,6 +23,7 @@ from .equipment import (
     EquipmentAssignmentForbiddenError,
     EquipmentCreationForbiddenError,
     EquipmentNotFoundError,
+    InvalidEquipmentIdError,
     InvalidEquipmentNameError,
 )
 from .repository import (
@@ -69,6 +70,7 @@ __all__ = [
     "InvalidAvailabilityDateError",
     "InvalidBookingSortError",
     "InvalidCredentialsError",
+    "InvalidEquipmentIdError",
     "InvalidEquipmentNameError",
     "InvalidPaginationLimitError",
     "InvalidPaginationOffsetError",

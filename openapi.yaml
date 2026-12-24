@@ -71,6 +71,15 @@ paths:
             type: [boolean, "null"]
             default: null
           description: Фильтр по признаку активности. Без параметра возвращаются все.
+        - name: equipment_id
+          in: query
+          required: false
+          description: Показывает переговорки, к которым привязано указанное оборудование. Для неизвестного ID возвращается пустая страница.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9223372036854775807
       responses:
         "200":
           description: Страница списка переговорок

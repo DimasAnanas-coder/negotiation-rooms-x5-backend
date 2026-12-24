@@ -25,3 +25,10 @@ class EquipmentNotFoundError(ServiceError):
 class InvalidEquipmentNameError(DataValidationError):
     def __init__(self, issue: str, message: str):
         super().__init__(details=[ErrorDetailData("name", issue, message)])
+
+
+class InvalidEquipmentIdError(DataValidationError):
+    def __init__(self):
+        super().__init__(
+            details=[ErrorDetailData("equipment_id", "business_rule", "Некорректный ID оборудования")]
+        )

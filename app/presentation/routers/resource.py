@@ -2,6 +2,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
+from pydantic import Field
 
 from app.dependencies.auth import get_current_user
 from app.dependencies.resource import get_resource_service
@@ -47,8 +48,17 @@ async def list_resources(
     ] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
     is_active: Annotated[bool | None, Query()] = None,
+    equipment_id: Annotated[
+        Annotated[int, Field(ge=1, le=2**63 - 1, json_schema_extra={"format": "int64"})] | None,
+        Query(
+            description=(
+                "Показывает переговорки, к которым привязано указанное оборудование. "
+                "Для неизвестного ID возвращается пустая страница."
+            ),
+        ),
+    ] = None,
 ) -> ResourceListResponse:
-    page = await service.list(limit, offset, is_active)
+    page = await service.list(limit, offset, is_active, equipment_id=equipment_id)
     return to_list_response(page)
 
 

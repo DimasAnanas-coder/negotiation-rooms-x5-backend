@@ -171,7 +171,7 @@ def test_list_resources_filters_and_caps_limit(client, repository, resource):
 
     response = client.get(
         "/api/v1/resources", headers=authorization(2),
-        params={"limit": 1000, "offset": 5, "is_active": "false"},
+        params={"limit": 1000, "offset": 5, "is_active": "false", "equipment_id": 7},
     )
 
     assert response.status_code == 200
@@ -179,11 +179,21 @@ def test_list_resources_filters_and_caps_limit(client, repository, resource):
         "total": 120, "limit": 100, "offset": 5, "has_more": True,
     }
     assert response.json()["data"][0]["id"] == 42
-    repository.count.assert_awaited_once_with(False)
-    repository.list.assert_awaited_once_with(100, 5, False)
+    repository.count.assert_awaited_once_with(False, equipment_id=7)
+    repository.list.assert_awaited_once_with(100, 5, False, equipment_id=7)
 
 
-@pytest.mark.parametrize("params", [{"limit": 0}, {"offset": -1}, {"is_active": "unknown"}])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"limit": 0},
+        {"offset": -1},
+        {"is_active": "unknown"},
+        {"equipment_id": 0},
+        {"equipment_id": 2**63},
+        {"equipment_id": "projector"},
+    ],
+)
 def test_list_resources_rejects_invalid_query(client, repository, params):
     response = client.get("/api/v1/resources", headers=authorization(2), params=params)
 

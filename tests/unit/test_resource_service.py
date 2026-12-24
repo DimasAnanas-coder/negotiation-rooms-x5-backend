@@ -9,6 +9,7 @@ from app.core.exceptions import DataValidationError, ErrorType
 from app.services.exceptions import (
     ForbiddenError,
     InvalidAvailabilityDateError,
+    InvalidEquipmentIdError,
     InvalidPaginationLimitError,
     InvalidPaginationOffsetError,
     ResourceCreationForbiddenError,
@@ -215,21 +216,22 @@ async def test_get_missing_resource(service, unit_of_work):
 
 
 @pytest.mark.parametrize("is_active", [None, True, False])
+@pytest.mark.parametrize("equipment_id", [None, 7])
 async def test_list_filters_and_counts_resources(
-    service, unit_of_work, resource, is_active
+    service, unit_of_work, resource, is_active, equipment_id
 ):
     unit_of_work.resources.list.return_value = [resource]
     unit_of_work.resources.count.return_value = 5
 
-    page = await service.list(limit=1, offset=2, is_active=is_active)
+    page = await service.list(limit=1, offset=2, is_active=is_active, equipment_id=equipment_id)
 
     assert page.data == [resource]
     assert page.total == 5
     assert page.limit == 1
     assert page.offset == 2
     assert page.has_more
-    unit_of_work.resources.list.assert_awaited_once_with(1, 2, is_active)
-    unit_of_work.resources.count.assert_awaited_once_with(is_active)
+    unit_of_work.resources.list.assert_awaited_once_with(1, 2, is_active, equipment_id=equipment_id)
+    unit_of_work.resources.count.assert_awaited_once_with(is_active, equipment_id=equipment_id)
 
 
 async def test_list_caps_limit(service, unit_of_work, resource):
@@ -241,7 +243,16 @@ async def test_list_caps_limit(service, unit_of_work, resource):
     assert page.limit == 100
     assert page.data == [resource]
     assert not page.has_more
-    unit_of_work.resources.list.assert_awaited_once_with(100, 0, None)
+    unit_of_work.resources.list.assert_awaited_once_with(100, 0, None, equipment_id=None)
+
+
+@pytest.mark.parametrize("equipment_id", [0, -1, 2**63])
+async def test_list_rejects_invalid_equipment_id(service, unit_of_work, equipment_id):
+    with pytest.raises(InvalidEquipmentIdError) as error:
+        await service.list(equipment_id=equipment_id)
+
+    assert error.value.details[0].field == "equipment_id"
+    unit_of_work.resources.count.assert_not_awaited()
 
 
 @pytest.mark.parametrize(

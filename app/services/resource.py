@@ -3,6 +3,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from app.services.exceptions import (
     InvalidAvailabilityDateError,
+    InvalidEquipmentIdError,
     InvalidPaginationLimitError,
     InvalidPaginationOffsetError,
     ResourceCreationForbiddenError,
@@ -70,17 +71,26 @@ class ResourceService:
             )
 
     async def list(
-        self, limit: int = 20, offset: int = 0, is_active: bool | None = None
+        self,
+        limit: int = 20,
+        offset: int = 0,
+        is_active: bool | None = None,
+        *,
+        equipment_id: int | None = None,
     ) -> Page[Resource]:
         if limit < 1:
             raise InvalidPaginationLimitError()
         if offset < 0:
             raise InvalidPaginationOffsetError()
+        if equipment_id is not None and not 1 <= equipment_id <= 2**63 - 1:
+            raise InvalidEquipmentIdError()
         limit = min(limit, 100)
 
         async with self.unit_of_work.begin():
-            total = await self.unit_of_work.resources.count(is_active)
+            total = await self.unit_of_work.resources.count(is_active, equipment_id=equipment_id)
             data: Sequence[Resource] = []
             if offset < total:
-                data = await self.unit_of_work.resources.list(limit, offset, is_active)
+                data = await self.unit_of_work.resources.list(
+                    limit, offset, is_active, equipment_id=equipment_id
+                )
             return Page(data=data, total=total, limit=limit, offset=offset)

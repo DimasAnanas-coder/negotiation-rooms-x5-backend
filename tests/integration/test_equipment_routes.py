@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.security import create_access_token, hash_password
 from app.infrastructure.database import session_factory
 from app.infrastructure.models import Equipment as EquipmentORM
+from app.infrastructure.models import Resource as ResourceORM
 from app.infrastructure.models import User as UserORM
 from app.main import app
 from app.services.models import UserRole
@@ -162,3 +163,57 @@ async def test_equipment_validation_and_not_found(client, catalog):
         response = await client.request(method, path, json=body, headers=admin)
         assert response.status_code == expected_status, response.text
         assert response.json()["error"]["code"] == expected_code
+
+
+async def test_filter_resources_by_equipment_and_activity(client, catalog, booking_factory):
+    _, admin, employee, first_room, name = catalog
+    _, resources = booking_factory
+    second_room = resources[1]
+    async with session_factory.begin() as session:
+        await session.execute(
+            update(ResourceORM).where(ResourceORM.id == second_room).values(is_active=False)
+        )
+
+    created = await client.post("/equipment", json={"name": name}, headers=admin)
+    assert created.status_code == 201
+    equipment_id = created.json()["id"]
+    filters = {"equipment_id": equipment_id}
+
+    for room_id in (first_room, second_room):
+        response = await client.post(
+            f"/resources/{room_id}/equipment", json=filters, headers=admin
+        )
+        assert response.status_code == 204
+        listed = await client.get("/resources", params=filters, headers=employee)
+        assert listed.status_code == 200
+        assert listed.json()["pagination"]["total"] == (1 if room_id == first_room else 2)
+
+    page = await client.get("/resources", params={**filters, "limit": 1}, headers=employee)
+    assert page.status_code == 200
+    assert [item["id"] for item in page.json()["data"]] == [first_room]
+    assert page.json()["pagination"] == {"total": 2, "limit": 1, "offset": 0, "has_more": True}
+
+    next_page = await client.get(
+        "/resources", params={**filters, "limit": 1, "offset": 1}, headers=employee
+    )
+    assert next_page.status_code == 200
+    assert [item["id"] for item in next_page.json()["data"]] == [second_room]
+    assert next_page.json()["pagination"]["total"] == 2
+    assert next_page.json()["pagination"]["has_more"] is False
+
+    for active, room_id in (("true", first_room), ("false", second_room)):
+        listed = await client.get(
+            "/resources", params={**filters, "is_active": active}, headers=employee
+        )
+        assert listed.status_code == 200
+        assert [item["id"] for item in listed.json()["data"]] == [room_id]
+        assert listed.json()["pagination"]["total"] == 1
+
+    missing = await client.get(
+        "/resources", params={"equipment_id": 2**63 - 1}, headers=employee
+    )
+    assert missing.status_code == 200
+    assert missing.json() == {
+        "data": [],
+        "pagination": {"total": 0, "limit": 20, "offset": 0, "has_more": False},
+    }
