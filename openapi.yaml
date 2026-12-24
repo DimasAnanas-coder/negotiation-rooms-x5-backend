@@ -25,6 +25,8 @@ tags:
     description: Переговорки
   - name: bookings
     description: Брони
+  - name: equipment
+    description: Каталог оборудования и оснащение переговорных
   - name: system
     description: Служебные операции
 
@@ -334,6 +336,131 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /equipment:
+    get:
+      tags: [equipment]
+      operationId: listEquipment
+      summary: Список оборудования
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Страница каталога оборудования
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+    post:
+      tags: [equipment]
+      operationId: createEquipment
+      summary: Добавить оборудование в каталог
+      description: Доступно только пользователю с ролью admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEquipmentRequest"
+      responses:
+        "201":
+          description: Оборудование добавлено в каталог
+          headers:
+            Location:
+              description: URL созданной записи оборудования
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Equipment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/EquipmentNameConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /equipment/{equipment_id}:
+    parameters:
+      - $ref: "#/components/parameters/EquipmentId"
+    get:
+      tags: [equipment]
+      operationId: getEquipment
+      summary: Получить оборудование
+      responses:
+        "200":
+          description: Оборудование найдено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Equipment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /resources/{resource_id}/equipment:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    get:
+      tags: [equipment]
+      operationId: listResourceEquipment
+      summary: Список оборудования переговорной
+      responses:
+        "200":
+          description: Оборудование, привязанное к переговорной
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Equipment"
+              example:
+                - id: 1
+                  name: Проектор
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+    post:
+      tags: [equipment]
+      operationId: assignEquipment
+      summary: Привязать оборудование к переговорной
+      description: Доступно только пользователю с ролью admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignEquipmentRequest"
+      responses:
+        "204":
+          description: Оборудование привязано
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/EquipmentAssignmentConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
   /health:
     get:
       tags: [system]
@@ -396,6 +523,16 @@ components:
         type: integer
         format: int64
         minimum: 1
+
+    EquipmentId:
+      name: equipment_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 9223372036854775807
 
     IdempotencyKey:
       name: Idempotency-Key
@@ -475,6 +612,54 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Resource"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    CreateEquipmentRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Пробелы в начале и конце названия удаляются.
+      examples:
+        - name: Проектор
+
+    AssignEquipmentRequest:
+      type: object
+      required: [equipment_id]
+      properties:
+        equipment_id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9223372036854775807
+      examples:
+        - equipment_id: 1
+
+    Equipment:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+      examples:
+        - id: 1
+          name: Проектор
+
+    EquipmentList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Equipment"
         pagination:
           $ref: "#/components/schemas/Pagination"
 
@@ -709,6 +894,32 @@ components:
               message: "Это время уже занято"
               details: []
               request_id: "req_7d2e91aa"
+
+    EquipmentNameConflict:
+      description: Оборудование с таким названием уже существует
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: EQUIPMENT_NAME_EXISTS
+              message: Оборудование с таким названием уже существует
+              details: []
+              request_id: req_73ca180e
+
+    EquipmentAssignmentConflict:
+      description: Оборудование уже привязано к этой переговорной
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: EQUIPMENT_ALREADY_ASSIGNED
+              message: Оборудование уже привязано к этой переговорной
+              details: []
+              request_id: req_9e4cb652
 
     ValidationFailed:
       description: |

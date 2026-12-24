@@ -1,13 +1,14 @@
 from fastapi import FastAPI
 
 from .error_handlers import register_error_handlers
-from .routers import auth, booking, health, resource
+from .routers import auth, booking, equipment, health, resource
 
 ROUTERS = (
     auth.router,
     health.router,
     resource.router,
     booking.router,
+    equipment.router,
 )
 
 
