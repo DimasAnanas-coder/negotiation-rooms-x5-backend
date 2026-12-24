@@ -79,11 +79,12 @@ class BookingService:
             if previous is not None:
                 return replay_booking(previous, request_hash)
 
+            # Блокируем переговорную до проверки пересечений, чтобы брони создавались по очереди.
+            resource = await self.unit_of_work.resources.get_by_id_for_update(data.resource_id)
             now = datetime.now(timezone.utc)
             if data.starts_at <= now:
                 raise BookingStartInPastError()
 
-            resource = await self.unit_of_work.resources.get_by_id(data.resource_id)
             if resource is None:
                 raise ResourceNotFoundError(data.resource_id)
             if not resource.is_active:

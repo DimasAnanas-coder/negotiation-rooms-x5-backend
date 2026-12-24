@@ -31,6 +31,17 @@ class ResourceRepository:
         resource = await self.session.get(ResourceORM, resource_id)
         return to_service(resource) if resource is not None else None
 
+    async def get_by_id_for_update(self, resource_id: int) -> Resource | None:
+        statement = (
+            select(ResourceORM)
+            .where(ResourceORM.id == resource_id)
+            # FOR NO KEY UPDATE совместим с проверкой внешнего ключа на переговорную.
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        resource = await self.session.scalar(statement)
+        return to_service(resource) if resource is not None else None
+
     async def create(
         self, name: str, capacity: int, is_active: bool = True
     ) -> Resource:

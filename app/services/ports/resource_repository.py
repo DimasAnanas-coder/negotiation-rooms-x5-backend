@@ -8,6 +8,9 @@ class ResourceRepositoryPort(Protocol):
     async def get_by_id(self, resource_id: int) -> Resource | None:
         ...
 
+    async def get_by_id_for_update(self, resource_id: int) -> Resource | None:
+        ...
+
     async def create(
         self, name: str, capacity: int, is_active: bool = True
     ) -> Resource:

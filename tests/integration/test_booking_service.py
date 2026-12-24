@@ -4,14 +4,22 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import httpx
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import delete
 
+from app.core.config import settings
+from app.core.security import create_access_token
+from app.dependencies.calendar import get_calendar
 from app.infrastructure.database import session_factory
 from app.infrastructure.models import Booking as BookingORM
 from app.infrastructure.models import BookingIdempotency as BookingIdempotencyORM
 from app.infrastructure.models import User as UserORM
+from app.infrastructure.repositories.booking import BookingRepository
+from app.infrastructure.repositories.resource import ResourceRepository
 from app.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
+from app.main import app
 from app.services.booking import BookingService
 from app.services.exceptions import (
     BookingAccessForbiddenError,
@@ -316,7 +324,10 @@ async def test_concurrent_same_key_with_different_data(booking_factory):
         assert await SqlAlchemyUnitOfWork(session).bookings.count(user_id) == 1
 
 
-async def test_concurrent_overlap_between_users(booking_factory):
+@pytest.mark.parametrize(
+    "scenario", ["same_slot", "overlapping_slots", "adjacent_slots", "different_rooms"]
+)
+async def test_concurrent_booking_requests_between_users(booking_factory, monkeypatch, scenario):
     make_booking, resources = booking_factory
     user_id = make_booking().user_id
     async with session_factory.begin() as session:
@@ -325,34 +336,68 @@ async def test_concurrent_overlap_between_users(booking_factory):
         await session.flush()
         other_user_id = other_user.id
 
-    data = CreateBookingData(resources[0], START, END)
     barrier = asyncio.Barrier(2)
+    overlap_results = []
+    lock_resource = ResourceRepository.get_by_id_for_update
+    has_overlap = BookingRepository.has_overlap
 
-    async def attempt(owner_id):
-        calendar = AsyncMock(spec=CalendarPort)
-        calendar.get_day.return_value = CalendarDay(True)
-        async with session_factory() as session:
-            uow = SqlAlchemyUnitOfWork(session)
-            has_overlap = uow.bookings.has_overlap
+    async def lock_together(repository, resource_id):
+        if scenario != "different_rooms":
+            await barrier.wait()
+        return await lock_resource(repository, resource_id)
 
-            async def check_overlap(*args):
-                result = await has_overlap(*args)
-                assert result is False
-                await barrier.wait()
-                return result
+    async def check_overlap(repository, resource_id, starts_at, ends_at):
+        if scenario == "different_rooms":
+            await barrier.wait()
+        result = await has_overlap(repository, resource_id, starts_at, ends_at)
+        overlap_results.append(result)
+        return result
 
-            uow.bookings.has_overlap = check_overlap
-            service = BookingService(uow, calendar)
-            user = User(owner_id, "test", "unused", UserRole.EMPLOYEE)
-            return await service.create(user, data, uuid4())
+    monkeypatch.setattr(ResourceRepository, "get_by_id_for_update", lock_together)
+    monkeypatch.setattr(BookingRepository, "has_overlap", check_overlap)
+    monkeypatch.setattr(settings, "jwt_secret_key", SecretStr("booking-race-test-signing-key-32-bytes"))
+    calendar = AsyncMock(spec=CalendarPort)
+    calendar.get_day.return_value = CalendarDay(True)
+    monkeypatch.setitem(app.dependency_overrides, get_calendar, lambda: calendar)
+
+    second_room = resources[1] if scenario == "different_rooms" else resources[0]
+    offsets = {"overlapping_slots": timedelta(minutes=30), "adjacent_slots": END - START}
+    second_offset = offsets.get(scenario, timedelta())
 
     try:
-        results = await asyncio.wait_for(
-            asyncio.gather(attempt(user_id), attempt(other_user_id), return_exceptions=True),
-            timeout=10,
-        )
-        assert sum(isinstance(result, Booking) for result in results) == 1
-        assert sum(isinstance(result, SlotTakenError) for result in results) == 1
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
+            base_url="http://test/api/v1",
+        ) as client:
+            async def attempt(owner_id, room_id, offset):
+                return await client.post(
+                    "/bookings",
+                    headers={
+                        "Authorization": f"Bearer {create_access_token(owner_id)}",
+                        "Idempotency-Key": str(uuid4()),
+                    },
+                    json={
+                        "resource_id": room_id,
+                        "starts_at": (START + offset).isoformat(),
+                        "ends_at": (END + offset).isoformat(),
+                    },
+                )
+
+            responses = await asyncio.wait_for(
+                asyncio.gather(
+                    attempt(user_id, resources[0], timedelta()),
+                    attempt(other_user_id, second_room, second_offset),
+                ),
+                timeout=10,
+            )
+        responses = sorted(responses, key=lambda response: response.status_code)
+        if scenario in ("same_slot", "overlapping_slots"):
+            assert [response.status_code for response in responses] == [201, 409]
+            assert responses[1].json()["error"]["code"] == "SLOT_TAKEN"
+            assert overlap_results == [False, True]
+        else:
+            assert [response.status_code for response in responses] == [201, 201]
+            assert overlap_results == [False, False]
     finally:
         async with session_factory.begin() as session:
             await session.execute(

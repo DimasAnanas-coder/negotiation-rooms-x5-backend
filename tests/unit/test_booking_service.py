@@ -74,7 +74,7 @@ def service():
     unit_of_work.idempotency = AsyncMock(spec=BookingIdempotencyRepositoryPort)
     unit_of_work.in_transaction = False
     unit_of_work.users.get_by_id_for_update.return_value = USER
-    unit_of_work.resources.get_by_id.return_value = RESOURCE
+    unit_of_work.resources.get_by_id_for_update.return_value = RESOURCE
     unit_of_work.bookings.has_overlap.return_value = False
     unit_of_work.bookings.count_active_by_user.return_value = 0
     unit_of_work.bookings.create.return_value = BOOKING
@@ -417,7 +417,8 @@ async def test_create_checks_and_saves_booking(service):
     assert uow.begin.call_count == 2
     assert uow.idempotency.get.await_args_list == [call(USER.id, key)] * 2
     uow.users.get_by_id_for_update.assert_awaited_once_with(USER.id)
-    uow.resources.get_by_id.assert_awaited_once_with(RESOURCE.id)
+    uow.resources.get_by_id_for_update.assert_awaited_once_with(RESOURCE.id)
+    uow.resources.get_by_id.assert_not_awaited()
     uow.bookings.has_overlap.assert_awaited_once_with(RESOURCE.id, START, END)
     uow.bookings.count_active_by_user.assert_awaited_once()
     uow.bookings.create.assert_awaited_once_with(USER.id, DATA, calendar_data_stale=False)
@@ -504,8 +505,8 @@ async def test_duration_boundaries(service, duration):
     "repository,method,value,error_type",
     [
         ("users", "get_by_id_for_update", None, AuthenticationRequiredError),
-        ("resources", "get_by_id", None, ResourceNotFoundError),
-        ("resources", "get_by_id", replace(RESOURCE, is_active=False), ResourceInactiveError),
+        ("resources", "get_by_id_for_update", None, ResourceNotFoundError),
+        ("resources", "get_by_id_for_update", replace(RESOURCE, is_active=False), ResourceInactiveError),
         ("bookings", "has_overlap", True, SlotTakenError),
         ("bookings", "count_active_by_user", 5, BookingLimitReachedError),
     ],
