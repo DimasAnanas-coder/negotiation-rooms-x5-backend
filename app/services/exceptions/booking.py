@@ -20,6 +20,15 @@ class BookingAccessForbiddenError(ForbiddenError):
         super().__init__("Операция доступна только владельцу брони")
 
 
+class InvalidBookingSortError(ServiceError):
+    def __init__(self):
+        super().__init__(
+            ErrorType.BAD_REQUEST,
+            "INVALID_REQUEST",
+            "Недопустимое значение параметра sort",
+        )
+
+
 class BookingInvalidStateError(ServiceError):
     def __init__(self, current_status: BookingStatus, target_status: BookingStatus):
         super().__init__(

@@ -15,6 +15,7 @@ from .booking import (
     BookingStartInPastError,
     BookingTimezoneRequiredError,
     IdempotencyMismatchError,
+    InvalidBookingSortError,
     NonWorkingDayError,
     SlotTakenError,
 )
@@ -49,6 +50,7 @@ __all__ = [
     "ForbiddenError",
     "IdempotencyMismatchError",
     "IdempotencyPersistenceError",
+    "InvalidBookingSortError",
     "InvalidCredentialsError",
     "InvalidPaginationLimitError",
     "InvalidPaginationOffsetError",
