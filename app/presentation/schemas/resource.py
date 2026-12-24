@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -22,3 +22,14 @@ class ResourceResponse(BaseModel):
 class ResourceListResponse(BaseModel):
     data: list[ResourceResponse]
     pagination: Pagination
+
+
+class AvailabilitySlot(BaseModel):
+    starts_at: datetime
+    ends_at: datetime
+
+
+class AvailabilityResponse(BaseModel):
+    resource_id: int
+    date: date
+    slots: list[AvailabilitySlot]

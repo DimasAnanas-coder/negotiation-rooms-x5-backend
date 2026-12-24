@@ -1,10 +1,12 @@
 from app.presentation.schemas.pagination import Pagination
 from app.presentation.schemas.resource import (
+    AvailabilityResponse,
+    AvailabilitySlot,
     CreateResourceRequest,
     ResourceListResponse,
     ResourceResponse,
 )
-from app.services.models import CreateResourceData, Page, Resource
+from app.services.models import CreateResourceData, Page, Resource, ResourceAvailability
 
 
 def to_service(request: CreateResourceRequest) -> CreateResourceData:
@@ -32,4 +34,15 @@ def to_list_response(page: Page[Resource]) -> ResourceListResponse:
             offset=page.offset,
             has_more=page.has_more,
         ),
+    )
+
+
+def to_availability_response(availability: ResourceAvailability) -> AvailabilityResponse:
+    return AvailabilityResponse(
+        resource_id=availability.resource_id,
+        date=availability.day,
+        slots=[
+            AvailabilitySlot(starts_at=slot.starts_at, ends_at=slot.ends_at)
+            for slot in availability.slots
+        ],
     )

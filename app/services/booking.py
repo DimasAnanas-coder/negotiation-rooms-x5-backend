@@ -36,8 +36,8 @@ from app.services.models import (
     User,
 )
 from app.services.ports import CalendarPort, UnitOfWorkPort
+from app.services.timezones import MOSCOW_TZ
 
-MOSCOW_TZ = timezone(timedelta(hours=3), "MSK")
 MIN_DURATION = timedelta(minutes=15)
 MAX_DURATION = timedelta(hours=8)
 MAX_ACTIVE_BOOKINGS = 5

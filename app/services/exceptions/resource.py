@@ -1,4 +1,4 @@
-from app.core.exceptions import ErrorType
+from app.core.exceptions import DataValidationError, ErrorDetailData, ErrorType
 
 from .base import ForbiddenError, ServiceError
 
@@ -23,4 +23,11 @@ class ResourceInactiveError(ServiceError):
             ErrorType.CONFLICT,
             "RESOURCE_INACTIVE",
             "Переговорная неактивна",
+        )
+
+
+class InvalidAvailabilityDateError(DataValidationError):
+    def __init__(self):
+        super().__init__(
+            details=[ErrorDetailData("date", "business_rule", "Дата вне допустимого диапазона")]
         )

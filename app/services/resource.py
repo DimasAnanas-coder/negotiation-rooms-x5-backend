@@ -1,13 +1,24 @@
 from collections.abc import Sequence
+from datetime import date, datetime, time, timedelta, timezone
 
 from app.services.exceptions import (
+    InvalidAvailabilityDateError,
     InvalidPaginationLimitError,
     InvalidPaginationOffsetError,
     ResourceCreationForbiddenError,
     ResourceNotFoundError,
 )
-from app.services.models import CreateResourceData, Page, Resource, User, UserRole
+from app.services.models import (
+    AvailabilitySlot,
+    CreateResourceData,
+    Page,
+    Resource,
+    ResourceAvailability,
+    User,
+    UserRole,
+)
 from app.services.ports import UnitOfWorkPort
+from app.services.timezones import MOSCOW_TZ
 
 
 class ResourceService:
@@ -20,6 +31,34 @@ class ResourceService:
             if resource is None:
                 raise ResourceNotFoundError(resource_id)
             return resource
+
+    async def get_availability(self, resource_id: int, day: date) -> ResourceAvailability:
+        if day == date.min:
+            raise InvalidAvailabilityDateError()
+
+        day_start = datetime.combine(day, time.min, tzinfo=MOSCOW_TZ).astimezone(timezone.utc)
+        day_end = day_start + timedelta(days=1)
+
+        async with self.unit_of_work.begin():
+            resource = await self.unit_of_work.resources.get_by_id(resource_id)
+            if resource is None:
+                raise ResourceNotFoundError(resource_id)
+            if not resource.is_active:
+                return ResourceAvailability(resource_id, day, slots=())
+            bookings = await self.unit_of_work.bookings.list_active_overlapping(
+                resource_id, day_start, day_end
+            )
+
+        slots = []
+        cursor = day_start
+        # Брони идут по времени начала, поэтому каждый раз ищем зазор до следующей.
+        for booking in bookings:
+            if cursor < booking.starts_at:
+                slots.append(AvailabilitySlot(cursor, booking.starts_at))
+            cursor = max(cursor, min(booking.ends_at, day_end))
+        if cursor < day_end:
+            slots.append(AvailabilitySlot(cursor, day_end))
+        return ResourceAvailability(resource_id, day, tuple(slots))
 
     async def create(self, current_user: User, data: CreateResourceData) -> Resource:
         if current_user.role != UserRole.ADMIN:

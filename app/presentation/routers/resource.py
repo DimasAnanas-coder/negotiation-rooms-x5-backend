@@ -1,12 +1,19 @@
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 
 from app.dependencies.auth import get_current_user
 from app.dependencies.resource import get_resource_service
-from app.presentation.mappers.resource import to_list_response, to_response, to_service
+from app.presentation.mappers.resource import (
+    to_availability_response,
+    to_list_response,
+    to_response,
+    to_service,
+)
 from app.presentation.schemas.errors import ErrorResponse
 from app.presentation.schemas.resource import (
+    AvailabilityResponse,
     CreateResourceRequest,
     ResourceListResponse,
     ResourceResponse,
@@ -62,6 +69,26 @@ async def get_resource(
 ) -> ResourceResponse:
     resource = await service.get_by_id(resource_id)
     return to_response(resource)
+
+
+@router.get(
+    "/{resource_id}/availability",
+    response_model=AvailabilityResponse,
+    operation_id="getResourceAvailability",
+    summary="Свободные интервалы переговорки на дату",
+    description="Возвращает интервалы, не занятые активными бронями, в пределах указанных суток.",
+    responses={
+        401: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
+async def get_resource_availability(
+    resource_id: Annotated[int, Path(ge=1, le=2**63 - 1)],
+    day: Annotated[date, Query(alias="date")],
+    service: Annotated[ResourceService, Depends(get_resource_service)],
+) -> AvailabilityResponse:
+    return to_availability_response(await service.get_availability(resource_id, day))
 
 
 @router.post(

@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
 import pytest
@@ -8,12 +8,22 @@ import pytest
 from app.core.exceptions import DataValidationError, ErrorType
 from app.services.exceptions import (
     ForbiddenError,
+    InvalidAvailabilityDateError,
     InvalidPaginationLimitError,
     InvalidPaginationOffsetError,
     ResourceCreationForbiddenError,
     ResourceNotFoundError,
 )
-from app.services.models import CreateResourceData, Resource, User, UserRole
+from app.services.models import (
+    AvailabilitySlot,
+    Booking,
+    BookingStatus,
+    CreateResourceData,
+    Resource,
+    ResourceAvailability,
+    User,
+    UserRole,
+)
 from app.services.ports import (
     BookingIdempotencyRepositoryPort,
     BookingRepositoryPort,
@@ -23,6 +33,9 @@ from app.services.ports import (
 from app.services.resource import ResourceService
 
 pytestmark = pytest.mark.asyncio
+DAY = date(2030, 1, 1)
+DAY_START = datetime(2029, 12, 31, 21, tzinfo=timezone.utc)
+DAY_END = DAY_START + timedelta(days=1)
 
 
 class FakeUnitOfWork:
@@ -78,6 +91,72 @@ def admin():
 @pytest.fixture
 def employee():
     return User(id=2, username="alice", password_hash="unused", role=UserRole.EMPLOYEE)
+
+
+@pytest.mark.parametrize(
+    "occupied_hours,free_hours",
+    [
+        ([], [(0, 24)]),
+        ([(10, 11), (11, 12)], [(0, 10), (12, 24)]),
+        ([(-2, 1), (23, 26)], [(1, 23)]),
+        ([(hour, hour + 8) for hour in (0, 8, 16)], []),
+    ],
+)
+async def test_resource_availability(service, unit_of_work, resource, occupied_hours, free_hours):
+    unit_of_work.resources.get_by_id.return_value = resource
+    unit_of_work.bookings.list_active_overlapping.return_value = [
+        Booking(
+            id=index,
+            resource_id=resource.id,
+            user_id=1,
+            starts_at=DAY_START + timedelta(hours=start),
+            ends_at=DAY_START + timedelta(hours=end),
+            status=BookingStatus.PENDING,
+            comment=None,
+            created_at=resource.created_at,
+        )
+        for index, (start, end) in enumerate(occupied_hours, 1)
+    ]
+
+    result = await service.get_availability(resource.id, DAY)
+
+    assert result == ResourceAvailability(
+        resource.id,
+        DAY,
+        tuple(
+            AvailabilitySlot(DAY_START + timedelta(hours=start), DAY_START + timedelta(hours=end))
+            for start, end in free_hours
+        ),
+    )
+    unit_of_work.bookings.list_active_overlapping.assert_awaited_once_with(
+        resource.id, DAY_START, DAY_END
+    )
+    assert unit_of_work.commits == 1
+
+
+async def test_inactive_resource_has_no_available_slots(service, unit_of_work, resource):
+    unit_of_work.resources.get_by_id.return_value = replace(resource, is_active=False)
+
+    assert await service.get_availability(resource.id, DAY) == ResourceAvailability(
+        resource.id, DAY, ()
+    )
+    unit_of_work.bookings.list_active_overlapping.assert_not_awaited()
+
+
+async def test_availability_of_missing_resource(service, unit_of_work):
+    unit_of_work.resources.get_by_id.return_value = None
+
+    with pytest.raises(ResourceNotFoundError):
+        await service.get_availability(42, DAY)
+    unit_of_work.bookings.list_active_overlapping.assert_not_awaited()
+
+
+async def test_availability_rejects_date_before_convertible_utc_boundary(service, unit_of_work):
+    with pytest.raises(InvalidAvailabilityDateError) as error:
+        await service.get_availability(42, date.min)
+
+    assert error.value.details[0].field == "date"
+    unit_of_work.resources.get_by_id.assert_not_awaited()
 
 
 @pytest.mark.parametrize("is_active", [True, False])

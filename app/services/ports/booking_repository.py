@@ -47,6 +47,7 @@ class BookingRepositoryPort(Protocol):
     async def list_active_overlapping(
         self, resource_id: int, starts_at: datetime, ends_at: datetime
     ) -> Sequence[Booking]:
+        """Возвращает пересекающиеся активные брони по возрастанию времени начала."""
         ...
 
     async def update_status(

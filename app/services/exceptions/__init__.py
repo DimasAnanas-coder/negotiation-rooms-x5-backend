@@ -25,6 +25,7 @@ from .repository import (
     RepositoryError,
 )
 from .resource import (
+    InvalidAvailabilityDateError,
     ResourceCreationForbiddenError,
     ResourceInactiveError,
     ResourceNotFoundError,
@@ -50,6 +51,7 @@ __all__ = [
     "ForbiddenError",
     "IdempotencyMismatchError",
     "IdempotencyPersistenceError",
+    "InvalidAvailabilityDateError",
     "InvalidBookingSortError",
     "InvalidCredentialsError",
     "InvalidPaginationLimitError",
