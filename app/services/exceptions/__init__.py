@@ -21,6 +21,9 @@ from .booking import (
 )
 from .repository import (
     BookingPersistenceError,
+    EquipmentAlreadyAssignedError,
+    EquipmentNameConflictError,
+    EquipmentPersistenceError,
     IdempotencyPersistenceError,
     RepositoryError,
 )
@@ -48,6 +51,9 @@ __all__ = [
     "BookingStartAlignmentError",
     "BookingStartInPastError",
     "BookingTimezoneRequiredError",
+    "EquipmentAlreadyAssignedError",
+    "EquipmentNameConflictError",
+    "EquipmentPersistenceError",
     "ForbiddenError",
     "IdempotencyMismatchError",
     "IdempotencyPersistenceError",
